@@ -1,11 +1,11 @@
 {
-    "name": "sling_puck",
-    "short_name": "sling_puck",
+    "name": "Sling Puck",
+    "short_name": "Sling Puck",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "A real-time 1v1 sling puck game.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
