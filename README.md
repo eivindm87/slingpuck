@@ -1,50 +1,83 @@
-# Welcome to your Expo app 👋
+# Sling Puck Online
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A Flutter + Flame 2D game for authenticated 1v1 online play on Android, iOS,
+and web. An offline local demo is available without any backend credentials.
 
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Try immediately
 
 ```bash
-npm run reset-project
+flutter pub get
+flutter run -d chrome
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Choose **TRY OFFLINE DEMO** on the setup screen. Pull any puck backward and
+release it; the first side to score four goals wins.
 
-## Learn more
+## Flutter
 
-To learn more about developing your project with Expo, look at the following resources:
+The project uses:
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+- Flutter stable 3.50+
+- Dart 3.14+
+- Flame for the 60 Hz game loop, rendering, and physics integration
+- Supabase Auth, Postgres Row Level Security, Realtime, and Edge Functions
 
-## Join the community
+## Enable online play
 
-Join our community of developers creating universal apps.
+1. Create a Supabase project.
+2. Copy `env.example.json` to `env.json`.
+3. Replace `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
+   These are public project identifiers. Never place a service-role key here.
+4. Apply
+   `supabase/migrations/20261218000000_sling_puck.sql` with the Supabase SQL
+   editor or `supabase db push`.
+5. Deploy the account-deletion Edge Function:
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+   ```bash
+   supabase functions deploy delete-account
+   ```
+
+6. Configure `slingpuck://login-callback` and the deployed web origin as allowed
+   Supabase Auth redirect URLs.
+7. Enable email confirmation, CAPTCHA/rate limiting, a production SMTP sender,
+   a 12-character password minimum, and leaked-password protection.
+8. Run:
+
+   ```bash
+   flutter run --dart-define-from-file=env.json
+   ```
+
+## Online game model
+
+- One authenticated account controls each side.
+- Quick matchmaking and six-character private rooms are supported.
+- The host simulates physics and publishes snapshots ten times per second.
+- Shots are persisted as validated, rate-limited match events and replayed after
+  reconnect.
+- Supabase RLS limits reads/writes to room members.
+
+This is a casual host-authoritative game, not tournament-grade anti-cheat. A
+competitive release must move physics validation into a trusted server.
+
+## Privacy and GDPR
+
+Passwords and active sessions are never stored in app code. Native auth tokens
+use `flutter_secure_storage`; Supabase manages password hashing. Users can
+export their own data or permanently delete their account from the lobby.
+
+The database collects only profile, consent timestamp, room participation,
+latest match state, result, and the user's shot events. The public launch
+operator must add their legal controller details, retention schedule, lawful
+basis, processor list, and data-subject contact route.
+
+## Checks
+
+```bash
+flutter analyze
+flutter test
+flutter build web
+flutter build apk --release
+```
+
+The APK build requires an installed Android SDK, command-line tools, and JDK 17.
+An iOS release must be built on macOS with Xcode.
