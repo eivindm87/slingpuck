@@ -14,7 +14,7 @@ security definer
 set search_path = ''
 as $$
   select
-    row_number() over (order by pr.rating desc) as rank,
+    (row_number() over (order by pr.rating desc))::int as rank,
     pr.user_id,
     p.display_name,
     pr.rating,

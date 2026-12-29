@@ -63,7 +63,7 @@ List<Team> stepPhysics(MatchState state, double elapsedSeconds) {
       }
     }
 
-    _resolveCollisions(state.pucks);
+    resolvePuckCollisions(state.pucks);
   }
   for (final team in scored) {
     state.scores[team] = state.scores[team]! + 1;
@@ -72,7 +72,7 @@ List<Team> stepPhysics(MatchState state, double elapsedSeconds) {
   return scored;
 }
 
-void _resolveCollisions(List<PuckState> pucks) {
+void resolvePuckCollisions(List<PuckState> pucks) {
   for (var firstIndex = 0; firstIndex < pucks.length; firstIndex++) {
     final first = pucks[firstIndex];
     if (!first.active) continue;

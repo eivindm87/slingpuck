@@ -110,6 +110,11 @@ class SupabaseService {
     return MatchRoom.fromJson(Map<String, dynamic>.from(row));
   }
 
+  Future<MatchRoom> getRoom(String roomId) async {
+    final row = await client.from('rooms').select().eq('id', roomId).single();
+    return MatchRoom.fromJson(Map<String, dynamic>.from(row));
+  }
+
   Future<MatchRoom?> resumeRoom(String userId) async {
     final row = await client
         .rpc('get_active_room_for_user', params: {'user_id': userId})

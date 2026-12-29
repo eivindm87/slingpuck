@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sling_puck/data/supabase_service.dart';
+import 'package:sling_puck/game/sling_board_game.dart';
+import 'package:sling_puck/game/sling_board_physics.dart';
 import 'package:sling_puck/game/sling_physics.dart';
-import 'package:sling_puck/game/sling_puck_game.dart';
 import 'package:sling_puck/models/match_room.dart';
 import 'package:sling_puck/models/puck_state.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -30,41 +32,57 @@ class GameScreen extends StatefulWidget {
 class _GameScreenState extends State<GameScreen> {
   late MatchRoom _room;
   late final SupabaseService _service;
-  late final SlingPuckGame _game;
+  late final SlingBoardGame _game;
   RealtimeChannel? _channel;
   Timer? _publishTimer;
   Timer? _eventTimer;
-  Offset? _dragStart;
+  Timer? _roomTimer;
   bool _publishing = false;
   bool _consuming = false;
+  bool _refreshing = false;
+  DateTime? _retryAfter;
   String? _error;
 
   bool get _isHost => _room.hostId == widget.session.user.id;
+  bool get _completed =>
+      _room.status == RoomStatus.finished ||
+      _room.status == RoomStatus.cancelled;
 
   @override
   void initState() {
     super.initState();
     _room = widget.room;
     _service = SupabaseService(Supabase.instance.client);
-    _game = SlingPuckGame(
-      initialState: _room.state.copy(),
+    final initialState = _room.state.version == 0
+        ? initialSlingState()
+        : _room.state.copy();
+    _game = SlingBoardGame(
+      initialState: initialState,
       isHost: _isHost,
-      localSeat: _room.seatFor(widget.session.user.id),
+      localSide: _isHost ? Team.coral : Team.teal,
       onLaunch: _submitLaunch,
-      onStateChanged: (_) {
+      onChanged: () {
         if (mounted) setState(() {});
       },
     );
-    _watchRealtime();
+    _channel = _service.watchRoom(
+      _room,
+      onRoom: _onRoom,
+      onEvent: _consumeEvents,
+    );
+    _roomTimer = Timer.periodic(
+      const Duration(seconds: 3),
+      (_) => _refreshRoom(),
+    );
     if (_isHost) {
-      if (_room.state.version == 0) {
-        _game.state = MatchState.initial();
-        _publish();
-      }
-      _publishTimer =
-          Timer.periodic(const Duration(milliseconds: 100), (_) => _publish());
-      _eventTimer =
-          Timer.periodic(const Duration(milliseconds: 750), (_) => _consumeEvents());
+      _publishTimer = Timer.periodic(
+        const Duration(milliseconds: 100),
+        (_) => _publish(),
+      );
+      _eventTimer = Timer.periodic(
+        const Duration(milliseconds: 350),
+        (_) => _consumeEvents(),
+      );
       _consumeEvents();
     }
   }
@@ -73,80 +91,76 @@ class _GameScreenState extends State<GameScreen> {
   void dispose() {
     _publishTimer?.cancel();
     _eventTimer?.cancel();
+    _roomTimer?.cancel();
     if (_channel != null) Supabase.instance.client.removeChannel(_channel!);
     super.dispose();
   }
 
-  void _watchRealtime() {
-    _channel = _service.watchRoom(
-      _room,
-      onRoom: _onRoom,
-      onEvent: _consumeEvents,
-    );
+  void _onRoom(MatchRoom next) {
+    if (!mounted || next.id != _room.id) return;
+    if (_completed && next.status == RoomStatus.active) return;
+    if (!_isHost && next.state.version > 0) {
+      _game.applyNetworkState(next.state);
+    }
+    setState(() => _room = next);
+    widget.onRoom(next);
   }
 
-  void _onRoom(MatchRoom next) {
-    if (!mounted) return;
-    setState(() {
-      _room = next;
-      _game.finished = next.status == RoomStatus.finished ||
-          next.status == RoomStatus.cancelled;
-      if (!_isHost) _game.applyNetworkState(next.state);
-    });
-    widget.onRoom(next);
+  Future<void> _refreshRoom() async {
+    if (_refreshing || _completed) return;
+    _refreshing = true;
+    try {
+      _onRoom(await _service.getRoom(_room.id));
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = 'Connection: $error');
+    } finally {
+      _refreshing = false;
+    }
   }
 
   Future<void> _publish() async {
     if (_publishing || !_isHost || _room.status != RoomStatus.active) return;
+    if (_retryAfter != null && DateTime.now().isBefore(_retryAfter!)) return;
     _publishing = true;
     try {
-      final coral = _game.state.scores[Team.coral] ?? 0;
-      final teal = _game.state.scores[Team.teal] ?? 0;
-      String? winnerId;
-      if (coral >= winningScore) winnerId = _room.hostId;
-      if (teal >= winningScore) winnerId = _room.guestId;
-      await _service.publishState(
-        _room.id,
-        _game.state.copy(),
-        winnerId: winnerId,
-      );
-      if (winnerId != null) {
-        _game.finished = true;
+      await _service.publishState(_room.id, _game.state.copy());
+      final winner = _game.winner;
+      if (winner != null) {
+        final winnerId = winner == Team.coral ? _room.hostId : _room.guestId;
+        if (winnerId == null) throw StateError('The opponent has not joined.');
         await _service.finalizeMatch(_room.id, winnerId);
+        await _refreshRoom();
       }
+      _retryAfter = null;
+      if (mounted && _error != null) setState(() => _error = null);
     } on Object catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      _retryAfter = DateTime.now().add(const Duration(seconds: 2));
+      if (mounted) setState(() => _error = 'Could not sync match: $error');
     } finally {
       _publishing = false;
     }
   }
 
   Future<void> _consumeEvents() async {
-    if (!_isHost || _room.guestId == null || _consuming) return;
+    if (!_isHost || _room.guestId == null || _consuming || _completed) return;
     _consuming = true;
     try {
-      final events =
-          await _service.consumeGuestLaunches(_room.id, _room.guestId!);
+      final events = await _service.consumeGuestLaunches(
+        _room.id,
+        _room.guestId!,
+      );
       for (final event in events) {
         final payload = Map<String, dynamic>.from(event['payload'] as Map);
-        final puck = _game.state.pucks
-            .where((item) => item.id == payload['puck_id'])
-            .firstOrNull;
+        final puckId = payload['puck_id'];
         final dx = (payload['dx'] as num?)?.toDouble();
         final dy = (payload['dy'] as num?)?.toDouble();
-        if (puck != null &&
-            puck.seat == 1 &&
-            puck.active &&
-            puck.speed <= 12 &&
-            dx != null &&
-            dy != null) {
-          launchPuck(_game.state, puck.id, dx, dy);
+        if (puckId is String && dx != null && dy != null) {
+          _game.applyRemoteLaunch(puckId, dx, dy, Team.teal);
         }
         await _service.markEventProcessed((event['id'] as num).toInt());
       }
-      if (events.isNotEmpty && mounted) setState(() {});
     } on Object catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) setState(() => _error = 'Could not receive shots: $error');
     } finally {
       _consuming = false;
     }
@@ -163,18 +177,17 @@ class _GameScreenState extends State<GameScreen> {
             dy: dy,
           )
           .catchError((Object error) {
-        if (mounted) setState(() => _error = error.toString());
-      }),
+            if (mounted) setState(() => _error = 'Could not send shot: $error');
+          }),
     );
   }
 
   Future<void> _exit() async {
     try {
-      if (_room.status == RoomStatus.active) {
-        await _service.leaveRoom(_room.id);
-      }
-    } finally {
+      if (_room.status == RoomStatus.active) await _service.leaveRoom(_room.id);
       widget.onExit();
+    } on Object catch (error) {
+      if (mounted) setState(() => _error = 'Could not leave match: $error');
     }
   }
 
@@ -182,10 +195,7 @@ class _GameScreenState extends State<GameScreen> {
   Widget build(BuildContext context) {
     final myTeam = _isHost ? Team.coral : Team.teal;
     final opponentTeam = _isHost ? Team.teal : Team.coral;
-    final scores = _game.state.scores;
-    final completed = _room.status == RoomStatus.finished ||
-        _room.status == RoomStatus.cancelled;
-    final won = completed && _room.winnerId == widget.session.user.id;
+    final won = _room.winnerId == widget.session.user.id;
 
     return Scaffold(
       body: SafeArea(
@@ -195,207 +205,133 @@ class _GameScreenState extends State<GameScreen> {
             children: [
               Row(
                 children: [
-                  const Icon(Icons.bolt, color: Color(0xff4bd1a0), size: 13),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      'CONNECTED · ROOM ${_room.code}',
-                      style: const TextStyle(
-                        color: Color(0xff769399),
-                        fontSize: 9,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _exit,
-                    child: const Text('EXIT'),
-                  ),
+                  Expanded(child: Text('ROOM ${_room.code}')),
+                  TextButton(onPressed: _exit, child: const Text('EXIT')),
                 ],
               ),
-              _ScoreRow(team: opponentTeam, score: scores[opponentTeam]!, label: 'OPPONENT'),
+              _SideCount(
+                team: opponentTeam,
+                label: 'OPPONENT',
+                count: pucksOnSide(_game.state, opponentTeam),
+              ),
               Expanded(
                 child: Center(
                   child: AspectRatio(
                     aspectRatio: fieldWidth / fieldHeight,
                     child: LayoutBuilder(
-                      builder: (context, constraints) => ClipRRect(
-                        borderRadius: BorderRadius.circular(24),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onPanStart: (details) {
-                                _dragStart = details.localPosition;
-                                final pos = _transformTouchPosition(
-                                  details.localPosition,
-                                  constraints,
-                                  _isHost,
-                                );
-                                _game.beginDrag(pos.dx, pos.dy);
-                              },
-                              onPanUpdate: (details) {
-                                final start = _dragStart;
-                                if (start == null) return;
-                                final pos = _transformTouchPosition(
-                                  details.localPosition,
-                                  constraints,
-                                  _isHost,
-                                );
-                                final startPos = _transformTouchPosition(
-                                  start,
-                                  constraints,
-                                  _isHost,
-                                );
-                                _game.dragBy(
-                                  pos.dx - startPos.dx,
-                                  pos.dy - startPos.dy,
-                                );
-                              },
-                              onPanEnd: (_) => _finishGesture(),
-                              onPanCancel: _finishGesture,
-                              child: Transform.rotate(
-                                angle: _isHost ? 0 : 3.14159265359,
-                                child: GameWidget(game: _game),
-                              ),
-                            ),
-                            if (completed)
-                              ColoredBox(
-                                color: const Color(0xdd08191e),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Text(
-                                      'MATCH COMPLETE',
-                                      style: TextStyle(
-                                        color: Color(0xfff6c85f),
-                                        letterSpacing: 2,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      won ? 'YOU WIN!' : 'OPPONENT WINS',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .headlineMedium
-                                          ?.copyWith(fontWeight: FontWeight.w900),
-                                    ),
-                                    const SizedBox(height: 22),
-                                    FilledButton(
-                                      onPressed: widget.onExit,
-                                      child: const Text('BACK TO LOBBY'),
-                                    ),
-                                  ],
+                      builder: (context, constraints) {
+                        Offset position(Offset local) {
+                          final point = slingBoardPosition(
+                            local.dx / constraints.maxWidth * fieldWidth,
+                            local.dy / constraints.maxHeight * fieldHeight,
+                            rotated: !_isHost,
+                          );
+                          return Offset(point.x, point.y);
+                        }
+
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Listener(
+                                behavior: HitTestBehavior.opaque,
+                                onPointerDown: (event) {
+                                  if (_completed) return;
+                                  final p = position(event.localPosition);
+                                  _game.beginPull(event.pointer, p.dx, p.dy);
+                                },
+                                onPointerMove: (event) {
+                                  final p = position(event.localPosition);
+                                  _game.movePull(event.pointer, p.dx, p.dy);
+                                },
+                                onPointerUp: (event) =>
+                                    _game.endPull(event.pointer),
+                                onPointerCancel: (event) =>
+                                    _game.endPull(event.pointer, cancel: true),
+                                child: Transform.rotate(
+                                  angle: _isHost ? 0 : math.pi,
+                                  child: GameWidget(game: _game),
                                 ),
                               ),
-                          ],
-                        ),
-                      ),
+                              if (_completed)
+                                ColoredBox(
+                                  color: const Color(0xdd08191e),
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Text(
+                                        _room.winnerId == null
+                                            ? 'MATCH ENDED'
+                                            : won
+                                            ? 'YOU WIN!'
+                                            : 'OPPONENT WINS',
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .headlineMedium,
+                                      ),
+                                      const SizedBox(height: 22),
+                                      FilledButton(
+                                        onPressed: widget.onExit,
+                                        child: const Text('BACK TO LOBBY'),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
               ),
-              _ScoreRow(
+              _SideCount(
                 team: myTeam,
-                score: scores[myTeam]!,
                 label: 'YOU · ${myTeam.name.toUpperCase()}',
+                count: pucksOnSide(_game.state, myTeam),
               ),
               const Text(
-                'PULL BACK, AIM, AND RELEASE · FIRST TO 4',
-                style: TextStyle(
-                  color: Color(0xff718c91),
-                  fontSize: 9,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.8,
-                ),
+                'PULL TOWARD YOUR END · CLEAR YOUR SIDE TO WIN',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xffa6bbba), fontSize: 10),
               ),
+              if (_game.winner != null && !_completed)
+                const Text('Saving result...'),
               if (_error != null)
-                Text(
-                  _error!,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xffff8c86),
-                    fontSize: 10,
-                  ),
-                ),
+                Text(_error!, style: const TextStyle(color: Color(0xffff8c86))),
             ],
           ),
         ),
       ),
     );
   }
-
-  void _finishGesture() {
-    _dragStart = null;
-    _game.finishDrag();
-  }
-
-  Offset _transformTouchPosition(
-    Offset position,
-    BoxConstraints constraints,
-    bool isHost,
-  ) {
-    var x = position.dx / constraints.maxWidth * fieldWidth;
-    var y = position.dy / constraints.maxHeight * fieldHeight;
-    
-    if (!isHost) {
-      x = fieldWidth - x;
-      y = fieldHeight - y;
-    }
-    
-    return Offset(x, y);
-  }
 }
 
-class _ScoreRow extends StatelessWidget {
-  const _ScoreRow({
+class _SideCount extends StatelessWidget {
+  const _SideCount({
     required this.team,
-    required this.score,
     required this.label,
+    required this.count,
   });
 
   final Team team;
-  final int score;
   final String label;
+  final int count;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-        child: Row(
-          children: [
-            Container(
-              width: 11,
-              height: 11,
-              decoration: BoxDecoration(
-                color: team == Team.coral
-                    ? const Color(0xffff5c56)
-                    : const Color(0xff20c7b7),
-                shape: BoxShape.circle,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.8,
-                ),
-              ),
-            ),
-            Text(
-              '$score',
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(
+        Icons.circle,
+        size: 12,
+        color: team == Team.coral
+            ? const Color(0xffff5c56)
+            : const Color(0xff20c7b7),
+      ),
+      const SizedBox(width: 8),
+      Expanded(child: Text(label)),
+      Text('$count PUCKS'),
+    ],
+  );
 }

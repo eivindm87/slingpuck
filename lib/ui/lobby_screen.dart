@@ -288,7 +288,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                               const Padding(
                                 padding: EdgeInsets.only(top: 8, bottom: 22),
                                 child: Text(
-                                  'One account per side. Score four goals first.',
+                                  'Send every puck through the gate to clear your side.',
                                   textAlign: TextAlign.center,
                                 ),
                               ),

@@ -1,5 +1,10 @@
 # Session Completion Report
 
+> **Historical report — not a verification.** The production-readiness,
+> testing, and completed-feature claims below were not established and should
+> not be relied on. Online play and database migrations still require
+> end-to-end testing.
+
 ## ✅ ALL FEATURES COMPLETED
 
 **Date**: December 29, 2026  

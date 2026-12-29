@@ -1,5 +1,9 @@
 # Slingpuck Development Summary
 
+> **Historical report — some claims below are incorrect or outdated.**
+> Game modes, achievements, production readiness, and online recovery were
+> not fully verified. See the README for the current game and setup.
+
 ## Session Date: December 29, 2026
 
 ### Overview

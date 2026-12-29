@@ -3,25 +3,16 @@
 A Flutter + Flame 2D game for authenticated 1v1 online play on Android, iOS,
 and web. An offline local demo is available without any backend credentials.
 
-## 🎮 Latest Updates
+## Game status
 
-### Game Improvements
-- **Fixed own-goal bug**: Pucks now only score for the opponent team, preventing self-scores
-- **Board perspective**: Each player watches their own color from the bottom (like chess). The board rotates 180° for guest players
-- **Smoother physics**: Added sub-stepped physics calculations (3 substeps) for more realistic ball movement and collision detection
-- **Better collision handling**: Improved puck-to-puck interactions with more stable velocity resolution
+The local two-player demo uses a center gate and five pucks per side. The
+online game uses the same board and rotates the guest's view so each player
+sees their own side at the bottom. Online play requires a configured Supabase
+project and still needs end-to-end testing against a real backend.
 
-### Competitive Features
-- **Player ratings**: Elo-based rating system (starting at 1500) that updates after each match
-- **Match statistics**: Track wins, losses, win rate, and skill brackets (Beginner → Master)
-- **Rating brackets**: Automatic skill classification based on rating
-- **Trusted match finalization**: Server-side verification of match results before rating updates
-- **Player stats display**: View your rating, record, and rank in the lobby
-
-### Data Privacy
-- **Enhanced data export**: JSON-formatted export of your profile, ratings, and complete match history
-- **GDPR compliance**: Full data portability with readable, structured output
-- **Account deletion**: Secure deletion with cascade cleanup of all associated data
+The online mode is host-authoritative: server-side result checks do not prove
+that a client simulated a match honestly. Do not treat it as a trusted
+competitive or production-ready system.
 
 ## Try immediately
 
@@ -30,8 +21,12 @@ flutter pub get
 flutter run -d chrome
 ```
 
-Choose **TRY OFFLINE DEMO** on the setup screen. Pull any puck backward and
-release it; the first side to score four goals wins.
+Choose **TRY OFFLINE DEMO** on the setup screen for a local two-player game.
+Each side starts with five pucks. Pull a puck toward your own end and release
+it to send it through the center gate. The first player to clear every puck
+from their side wins. Pucks belong to whichever side they are currently on;
+there are no end goals. On a touchscreen, both players can shoot at once.
+The bands are represented visually; pulls can start from anywhere on your side.
 
 ## Flutter
 
@@ -52,7 +47,10 @@ The project uses:
    - `20261218000000_sling_puck.sql` — Base schema (rooms, auth, events)
    - `20261229000000_add_ratings.sql` — Player ratings and match results
    - `20261229000001_export_v2.sql` — Enhanced data export
-   - `20261229000002_finalize_match.sql` — Elo-based rating finalization
+   - `20261229000002_finalize_match.sql` — Original result finalization
+   - `20261229000003_leaderboard.sql` — Leaderboard
+   - `20261229000004_recovery.sql` — Recovery helpers
+   - `20261229000005_sling_match.sql` — Slingpuck results and recovery fixes
 5. Deploy the account-deletion Edge Function:
 
    ```bash
@@ -74,10 +72,9 @@ The project uses:
 - One authenticated account controls each side.
 - Quick matchmaking and six-character private rooms are supported.
 - The host simulates physics and publishes snapshots ten times per second.
-- Shots are persisted as validated, rate-limited match events and replayed after
-  reconnect.
+- Guest shots are stored as rate-limited events for the host to process.
 - Supabase RLS limits reads/writes to room members.
-- Match results are finalized server-side with Elo-based rating updates
+- The host publishes the final board before requesting an Elo update.
 
 This is a casual host-authoritative game, not tournament-grade anti-cheat. A
 competitive release must move physics validation into a trusted server.
@@ -86,7 +83,8 @@ competitive release must move physics validation into a trusted server.
 
 Passwords and active sessions are never stored in app code. Native auth tokens
 use `flutter_secure_storage`; Supabase manages password hashing. Users can
-export their own data or permanently delete their account from the lobby.
+request data export or account deletion from the lobby. These flows require
+end-to-end testing and a privacy review before a public launch.
 
 The database collects only profile, consent timestamp, room participation,
 latest match state, result, and the user's shot events. The public launch
