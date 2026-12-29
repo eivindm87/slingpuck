@@ -1,8 +1,10 @@
 import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sling_puck/game/sling_board_game.dart';
+import 'package:sling_puck/game/sling_board_physics.dart';
 import 'package:sling_puck/game/sling_physics.dart';
-import 'package:sling_puck/game/sling_puck_game.dart';
 import 'package:sling_puck/models/puck_state.dart';
+import 'package:sling_puck/ui/match_result_overlay.dart';
 
 class DemoScreen extends StatefulWidget {
   const DemoScreen({required this.onExit, super.key});
@@ -14,35 +16,26 @@ class DemoScreen extends StatefulWidget {
 }
 
 class _DemoScreenState extends State<DemoScreen> {
-  SlingPuckGame? _game;
-  Offset? _dragStart;
+  late SlingBoardGame _game;
 
   @override
   void initState() {
     super.initState();
-    _reset();
+    _game = _newGame();
   }
 
-  void _reset() {
-    _game = SlingPuckGame(
-      initialState: MatchState.initial(),
-      isHost: true,
-      localSeat: 0,
-      allowBothSeats: true,
-      onLaunch: (_, _, _) {},
-      onStateChanged: (_) {
-        if (mounted) setState(() {});
-      },
-    );
-    setState(() {});
-  }
+  SlingBoardGame _newGame() => SlingBoardGame(
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+  );
+
+  void _reset() => setState(() => _game = _newGame());
 
   @override
   Widget build(BuildContext context) {
-    final game = _game!;
-    final scores = game.state.scores;
-    final coralWon = scores[Team.coral]! >= winningScore;
-    final tealWon = scores[Team.teal]! >= winningScore;
+    final game = _game;
+    game.effectsEnabled = !MediaQuery.disableAnimationsOf(context);
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -51,15 +44,14 @@ class _DemoScreenState extends State<DemoScreen> {
             children: [
               Row(
                 children: [
-                  TextButton(onPressed: widget.onExit, child: const Text('BACK')),
+                  TextButton(
+                    onPressed: widget.onExit,
+                    child: const Text('BACK'),
+                  ),
                   const Spacer(),
                   const Text(
-                    'OFFLINE DEMO · TWO SIDES',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.2,
-                    ),
+                    'SLING PUCK · LOCAL TWO PLAYERS',
+                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900),
                   ),
                   const Spacer(),
                   IconButton(
@@ -69,96 +61,84 @@ class _DemoScreenState extends State<DemoScreen> {
                   ),
                 ],
               ),
-              _DemoScore(
-                label: 'TEAL',
+              _SideCount(
+                label: 'TEAL · TOP',
                 color: const Color(0xff20c7b7),
-                score: scores[Team.teal]!,
+                count: pucksOnSide(game.state, Team.teal),
               ),
               Expanded(
                 child: Center(
                   child: AspectRatio(
                     aspectRatio: fieldWidth / fieldHeight,
                     child: LayoutBuilder(
-                      builder: (context, constraints) => ClipRRect(
-                        borderRadius: BorderRadius.circular(24),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onPanStart: (details) {
-                                _dragStart = details.localPosition;
-                                game.beginDrag(
-                                  details.localPosition.dx /
-                                      constraints.maxWidth *
-                                      fieldWidth,
-                                  details.localPosition.dy /
-                                      constraints.maxHeight *
-                                      fieldHeight,
-                                );
-                              },
-                              onPanUpdate: (details) {
-                                final start = _dragStart;
-                                if (start == null) return;
-                                game.dragBy(
-                                  (details.localPosition.dx - start.dx) /
-                                      constraints.maxWidth *
-                                      fieldWidth,
-                                  (details.localPosition.dy - start.dy) /
-                                      constraints.maxHeight *
-                                      fieldHeight,
-                                );
-                              },
-                              onPanEnd: (_) => _finishDrag(game),
-                              onPanCancel: () => _finishDrag(game),
-                              child: GameWidget(game: game),
-                            ),
-                            if (coralWon || tealWon)
-                              ColoredBox(
-                                color: const Color(0xdd08191e),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Text(
-                                      'MATCH COMPLETE',
-                                      style: TextStyle(
-                                        color: Color(0xfff6c85f),
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 2,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      coralWon ? 'CORAL WINS!' : 'TEAL WINS!',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .headlineMedium
-                                          ?.copyWith(fontWeight: FontWeight.w900),
-                                    ),
-                                    const SizedBox(height: 20),
-                                    FilledButton(
-                                      onPressed: _reset,
-                                      child: const Text('PLAY AGAIN'),
-                                    ),
-                                  ],
-                                ),
+                      builder: (context, constraints) {
+                        Offset boardPosition(Offset localPosition) => Offset(
+                          localPosition.dx / constraints.maxWidth * fieldWidth,
+                          localPosition.dy /
+                              constraints.maxHeight *
+                              fieldHeight,
+                        );
+
+                        return ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Listener(
+                                behavior: HitTestBehavior.opaque,
+                                onPointerDown: (event) {
+                                  final position = boardPosition(
+                                    event.localPosition,
+                                  );
+                                  game.beginPull(
+                                    event.pointer,
+                                    position.dx,
+                                    position.dy,
+                                  );
+                                },
+                                onPointerMove: (event) {
+                                  final position = boardPosition(
+                                    event.localPosition,
+                                  );
+                                  game.movePull(
+                                    event.pointer,
+                                    position.dx,
+                                    position.dy,
+                                  );
+                                },
+                                onPointerUp: (event) =>
+                                    game.endPull(event.pointer),
+                                onPointerCancel: (event) =>
+                                    game.endPull(event.pointer, cancel: true),
+                                child: GameWidget(game: game),
                               ),
-                          ],
-                        ),
-                      ),
+                              if (game.winner != null)
+                                MatchResultOverlay(
+                                  subtitle: 'ALL PUCKS CLEARED!',
+                                  title: game.winner == Team.coral
+                                      ? 'CORAL WINS!'
+                                      : 'TEAL WINS!',
+                                  buttonLabel: 'PLAY AGAIN',
+                                  onPressed: _reset,
+                                ),
+                            ],
+                          ),
+                        );
+                      },
                     ),
                   ),
                 ),
               ),
-              _DemoScore(
-                label: 'CORAL',
+              _SideCount(
+                label: 'CORAL · BOTTOM',
                 color: const Color(0xffff5c56),
-                score: scores[Team.coral]!,
+                count: pucksOnSide(game.state, Team.coral),
               ),
               const SizedBox(height: 6),
               const Text(
-                'Pull either side backward, then release',
-                style: TextStyle(color: Color(0xff718c91), fontSize: 11),
+                'PULL TOWARD YOUR END, THEN RELEASE · CLEAR YOUR SIDE TO WIN',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xffa6bbba), fontSize: 11),
               ),
             ],
           ),
@@ -166,49 +146,44 @@ class _DemoScreenState extends State<DemoScreen> {
       ),
     );
   }
-
-  void _finishDrag(SlingPuckGame game) {
-    _dragStart = null;
-    game.finishDrag();
-  }
 }
 
-class _DemoScore extends StatelessWidget {
-  const _DemoScore({
+class _SideCount extends StatelessWidget {
+  const _SideCount({
     required this.label,
     required this.color,
-    required this.score,
+    required this.count,
   });
 
   final String label;
   final Color color;
-  final int score;
+  final int count;
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-        child: Row(
-          children: [
-            Container(
-              width: 11,
-              height: 11,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                label,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.8,
-                ),
-              ),
-            ),
-            Text(
-              '$score',
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
-            ),
-          ],
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+    child: Row(
+      children: [
+        Container(
+          width: 11,
+          height: 11,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-      );
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(
+              fontWeight: FontWeight.w900,
+              letterSpacing: 1.8,
+            ),
+          ),
+        ),
+        Text(
+          '$count PUCKS',
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
+        ),
+      ],
+    ),
+  );
 }

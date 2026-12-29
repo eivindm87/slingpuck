@@ -3,6 +3,12 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:sling_puck/data/supabase_service.dart';
 import 'package:sling_puck/models/match_room.dart';
+import 'package:sling_puck/models/player_stats.dart';
+import 'package:sling_puck/ui/demo_screen.dart';
+import 'package:sling_puck/ui/leaderboard_widget.dart';
+import 'package:sling_puck/ui/match_history_widget.dart';
+import 'package:sling_puck/ui/player_stats_widget.dart';
+import 'package:sling_puck/ui/settings_dialog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class LobbyScreen extends StatefulWidget {
@@ -29,11 +35,69 @@ class _LobbyScreenState extends State<LobbyScreen> {
   Timer? _fallbackPoll;
   bool _busy = false;
   String? _error;
+  PlayerStats? _stats;
+  List<LeaderboardEntry> _leaderboard = [];
+  bool _loadingLeaderboard = false;
+  List<MatchHistoryEntry> _matchHistory = [];
+  bool _loadingHistory = false;
 
   @override
   void initState() {
     super.initState();
     _watchRoom(widget.room);
+    _loadStats();
+  }
+
+  Future<void> _loadStats() async {
+    try {
+      final rating = await _service.getPlayerRating(widget.session.user.id);
+      if (rating != null && mounted) {
+        setState(() {
+          _stats = PlayerStats(
+            rating: rating.rating,
+            gamesPlayed: rating.gamesPlayed,
+            wins: rating.wins,
+          );
+        });
+      }
+    } on Object catch (_) {}
+    _loadLeaderboard();
+  }
+
+  Future<void> _loadLeaderboard() async {
+    if (!mounted) return;
+    setState(() => _loadingLeaderboard = true);
+    try {
+      final entries = await _service.getLeaderboard(limit: 10);
+      if (mounted) {
+        setState(() {
+          _leaderboard = entries;
+        });
+      }
+    } on Object catch (_) {
+    } finally {
+      if (mounted) setState(() => _loadingLeaderboard = false);
+    }
+    _loadMatchHistory();
+  }
+
+  Future<void> _loadMatchHistory() async {
+    if (!mounted) return;
+    setState(() => _loadingHistory = true);
+    try {
+      final history = await _service.getMatchHistory(
+        userId: widget.session.user.id,
+        limit: 10,
+      );
+      if (mounted) {
+        setState(() {
+          _matchHistory = history;
+        });
+      }
+    } on Object catch (_) {
+    } finally {
+      if (mounted) setState(() => _loadingHistory = false);
+    }
   }
 
   @override
@@ -165,11 +229,31 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   TextButton(
                     onPressed: _busy
                         ? null
+                        : () {
+                            showDialog<void>(
+                              context: context,
+                              builder: (context) => SettingsDialog(
+                                displayName: widget.session.user.userMetadata?['display_name'] ?? 'Player',
+                                email: widget.session.user.email ?? '',
+                              ),
+                            );
+                          },
+                    child: const Text('SETTINGS'),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
                         : () => Supabase.instance.client.auth.signOut(),
                     child: const Text('SIGN OUT'),
                   ),
                 ],
               ),
+              if (_stats != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: PlayerStatsWidget(stats: _stats!, compact: true),
+                ),
               Expanded(
                 child: Center(
                   child: SingleChildScrollView(
@@ -205,7 +289,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                               const Padding(
                                 padding: EdgeInsets.only(top: 8, bottom: 22),
                                 child: Text(
-                                  'One account per side. Score four goals first.',
+                                  'Send every puck through the gate to clear your side.',
                                   textAlign: TextAlign.center,
                                 ),
                               ),
@@ -221,6 +305,22 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                   child: FilledButton(
                                     onPressed: _busy ? null : () => _run(_service.quickMatch),
                                     child: const Text('QUICK MATCH'),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton(
+                                    onPressed: _busy
+                                        ? null
+                                        : () => Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (context) => DemoScreen(
+                                                onExit: () => Navigator.of(context).pop(),
+                                              ),
+                                            ),
+                                          ),
+                                    child: const Text('PLAY OFFLINE'),
                                   ),
                                 ),
                                 const SizedBox(height: 18),
@@ -279,6 +379,16 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                     ),
                                   ),
                                 ),
+                              const SizedBox(height: 20),
+                              LeaderboardWidget(
+                                entries: _leaderboard,
+                                isLoading: _loadingLeaderboard,
+                              ),
+                              const SizedBox(height: 20),
+                              MatchHistoryWidget(
+                                entries: _matchHistory,
+                                isLoading: _loadingHistory,
+                              ),
                             ],
                           ),
                         ),
