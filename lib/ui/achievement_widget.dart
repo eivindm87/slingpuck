@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sling_puck/models/achievement.dart';
 
 class AchievementBadge extends StatelessWidget {
@@ -30,11 +30,11 @@ class AchievementBadge extends StatelessWidget {
         ),
       ),
       child: Center(
-        child: Text(
-          achievement.icon,
-          style: TextStyle(
-            fontSize: 24,
-            opacity: unlocked ? 1.0 : 0.3,
+        child: Opacity(
+          opacity: unlocked ? 1.0 : 0.3,
+          child: Text(
+            achievement.icon,
+            style: const TextStyle(fontSize: 24),
           ),
         ),
       ),
