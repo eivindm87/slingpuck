@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:sling_puck/core/app_config.dart';
+import 'package:sling_puck/ui/demo_screen.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -250,6 +251,16 @@ class _AuthScreenState extends State<AuthScreen> {
                             onPressed: () => setState(() => _mode = _AuthMode.signIn),
                             child: const Text('Back to sign in'),
                           ),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (context) => DemoScreen(
+                                onExit: () => Navigator.of(context).pop(),
+                              ),
+                            ),
+                          ),
+                          child: const Text('Play offline'),
+                        ),
                       ],
                     ),
                   ],

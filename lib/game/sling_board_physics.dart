@@ -60,7 +60,11 @@ Team? slingWinner(MatchState state) {
   return null;
 }
 
-void stepSlingPhysics(MatchState state, double elapsedSeconds) {
+void stepSlingPhysics(
+  MatchState state,
+  double elapsedSeconds, {
+  PuckImpactCallback? onImpact,
+}) {
   const substeps = 4;
   const restitution = 0.84;
   final delta = max(0.0, min(elapsedSeconds, 1 / 30)) / substeps;
@@ -77,36 +81,62 @@ void stepSlingPhysics(MatchState state, double elapsedSeconds) {
         puck.vx = 0;
         puck.vy = 0;
       }
-      _keepInBoard(puck, restitution);
-      _collideDivider(puck, previousY, 0, slingGateLeft, restitution);
-      _collideDivider(puck, previousY, slingGateRight, fieldWidth, restitution);
+      _keepInBoard(puck, restitution, onImpact);
+      _collideDivider(puck, previousY, 0, slingGateLeft, restitution, onImpact);
+      _collideDivider(
+        puck,
+        previousY,
+        slingGateRight,
+        fieldWidth,
+        restitution,
+        onImpact,
+      );
     }
-    resolvePuckCollisions(state.pucks);
+    resolvePuckCollisions(state.pucks, onImpact: onImpact);
     for (final puck in state.pucks.where((puck) => puck.active)) {
-      _keepInBoard(puck, restitution);
-      _collideDivider(puck, puck.y, 0, slingGateLeft, restitution);
-      _collideDivider(puck, puck.y, slingGateRight, fieldWidth, restitution);
+      _keepInBoard(puck, restitution, onImpact);
+      _collideDivider(puck, puck.y, 0, slingGateLeft, restitution, onImpact);
+      _collideDivider(
+        puck,
+        puck.y,
+        slingGateRight,
+        fieldWidth,
+        restitution,
+        onImpact,
+      );
     }
   }
 }
 
-void _keepInBoard(PuckState puck, double restitution) {
+void _keepInBoard(
+  PuckState puck,
+  double restitution,
+  PuckImpactCallback? onImpact,
+) {
   final left = wallThickness + puck.radius;
   final right = fieldWidth - wallThickness - puck.radius;
   final top = wallThickness + puck.radius;
   final bottom = fieldHeight - wallThickness - puck.radius;
   if (puck.x < left) {
     puck.x = left;
+    if (puck.vx < 0) onImpact?.call(wallThickness, puck.y, -puck.vx);
     puck.vx = puck.vx.abs() * restitution;
   } else if (puck.x > right) {
     puck.x = right;
+    if (puck.vx > 0) {
+      onImpact?.call(fieldWidth - wallThickness, puck.y, puck.vx);
+    }
     puck.vx = -puck.vx.abs() * restitution;
   }
   if (puck.y < top) {
     puck.y = top;
+    if (puck.vy < 0) onImpact?.call(puck.x, wallThickness, -puck.vy);
     puck.vy = puck.vy.abs() * restitution;
   } else if (puck.y > bottom) {
     puck.y = bottom;
+    if (puck.vy > 0) {
+      onImpact?.call(puck.x, fieldHeight - wallThickness, puck.vy);
+    }
     puck.vy = -puck.vy.abs() * restitution;
   }
 }
@@ -117,6 +147,7 @@ void _collideDivider(
   double left,
   double right,
   double restitution,
+  PuckImpactCallback? onImpact,
 ) {
   final top = slingCenter - slingDividerThickness / 2;
   final bottom = slingCenter + slingDividerThickness / 2;
@@ -142,6 +173,11 @@ void _collideDivider(
   }
   final velocity = puck.vx * dx + puck.vy * dy;
   if (velocity < 0) {
+    onImpact?.call(
+      puck.x - dx * puck.radius,
+      puck.y - dy * puck.radius,
+      -velocity,
+    );
     puck.vx -= (1 + restitution) * velocity * dx;
     puck.vy -= (1 + restitution) * velocity * dy;
   }

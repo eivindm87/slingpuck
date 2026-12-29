@@ -14,6 +14,8 @@ const _restitution = 0.84;
 const _maxSpeed = 980.0;
 const _substeps = 3;
 
+typedef PuckImpactCallback = void Function(double x, double y, double speed);
+
 List<Team> stepPhysics(MatchState state, double elapsedSeconds) {
   final delta = min(elapsedSeconds, 1 / 30) / _substeps;
   final scored = <Team>[];
@@ -72,13 +74,18 @@ List<Team> stepPhysics(MatchState state, double elapsedSeconds) {
   return scored;
 }
 
-void resolvePuckCollisions(List<PuckState> pucks) {
+void resolvePuckCollisions(
+  List<PuckState> pucks, {
+  PuckImpactCallback? onImpact,
+}) {
   for (var firstIndex = 0; firstIndex < pucks.length; firstIndex++) {
     final first = pucks[firstIndex];
     if (!first.active) continue;
-    for (var secondIndex = firstIndex + 1;
-        secondIndex < pucks.length;
-        secondIndex++) {
+    for (
+      var secondIndex = firstIndex + 1;
+      secondIndex < pucks.length;
+      secondIndex++
+    ) {
       final second = pucks[secondIndex];
       if (!second.active) continue;
       final dx = second.x - first.x;
@@ -91,7 +98,7 @@ void resolvePuckCollisions(List<PuckState> pucks) {
       final normalX = dx / distance;
       final normalY = dy / distance;
       final overlap = minimumDistance - distance;
-      
+
       first.x -= normalX * overlap / 2;
       first.y -= normalY * overlap / 2;
       second.x += normalX * overlap / 2;
@@ -99,10 +106,17 @@ void resolvePuckCollisions(List<PuckState> pucks) {
 
       final relativeVelocityX = second.vx - first.vx;
       final relativeVelocityY = second.vy - first.vy;
-      final relativeVelocity = relativeVelocityX * normalX + relativeVelocityY * normalY;
-      
+      final relativeVelocity =
+          relativeVelocityX * normalX + relativeVelocityY * normalY;
+
       if (relativeVelocity >= 0) continue;
-      
+
+      onImpact?.call(
+        (first.x + second.x) / 2,
+        (first.y + second.y) / 2,
+        -relativeVelocity,
+      );
+
       final impulse = -(1 + _restitution) * relativeVelocity / 2;
       first.vx -= impulse * normalX;
       first.vy -= impulse * normalY;
@@ -126,12 +140,7 @@ Point<double> clampPull(double dx, double dy, {double maximum = 92}) {
   return Point(dx / length * maximum, dy / length * maximum);
 }
 
-void launchPuck(
-  MatchState state,
-  String puckId,
-  double dx,
-  double dy,
-) {
+void launchPuck(MatchState state, String puckId, double dx, double dy) {
   final pull = clampPull(dx, dy);
   for (final puck in state.pucks) {
     if (puck.id == puckId && puck.active) {

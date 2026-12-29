@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sling_puck/data/supabase_service.dart';
 import 'package:sling_puck/models/match_room.dart';
 import 'package:sling_puck/models/player_stats.dart';
+import 'package:sling_puck/ui/demo_screen.dart';
 import 'package:sling_puck/ui/leaderboard_widget.dart';
 import 'package:sling_puck/ui/match_history_widget.dart';
 import 'package:sling_puck/ui/player_stats_widget.dart';
@@ -304,6 +305,22 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                   child: FilledButton(
                                     onPressed: _busy ? null : () => _run(_service.quickMatch),
                                     child: const Text('QUICK MATCH'),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton(
+                                    onPressed: _busy
+                                        ? null
+                                        : () => Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (context) => DemoScreen(
+                                                onExit: () => Navigator.of(context).pop(),
+                                              ),
+                                            ),
+                                          ),
+                                    child: const Text('PLAY OFFLINE'),
                                   ),
                                 ),
                                 const SizedBox(height: 18),

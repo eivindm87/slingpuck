@@ -4,6 +4,7 @@ import 'package:sling_puck/game/sling_board_game.dart';
 import 'package:sling_puck/game/sling_board_physics.dart';
 import 'package:sling_puck/game/sling_physics.dart';
 import 'package:sling_puck/models/puck_state.dart';
+import 'package:sling_puck/ui/match_result_overlay.dart';
 
 class DemoScreen extends StatefulWidget {
   const DemoScreen({required this.onExit, super.key});
@@ -34,6 +35,7 @@ class _DemoScreenState extends State<DemoScreen> {
   @override
   Widget build(BuildContext context) {
     final game = _game;
+    game.effectsEnabled = !MediaQuery.disableAnimationsOf(context);
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -111,38 +113,13 @@ class _DemoScreenState extends State<DemoScreen> {
                                 child: GameWidget(game: game),
                               ),
                               if (game.winner != null)
-                                ColoredBox(
-                                  color: const Color(0xdd08191e),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      const Text(
-                                        'ALL PUCKS CLEARED!',
-                                        style: TextStyle(
-                                          color: Color(0xfff6c85f),
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: 2,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        game.winner == Team.coral
-                                            ? 'CORAL WINS!'
-                                            : 'TEAL WINS!',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .headlineMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w900,
-                                            ),
-                                      ),
-                                      const SizedBox(height: 20),
-                                      FilledButton(
-                                        onPressed: _reset,
-                                        child: const Text('PLAY AGAIN'),
-                                      ),
-                                    ],
-                                  ),
+                                MatchResultOverlay(
+                                  subtitle: 'ALL PUCKS CLEARED!',
+                                  title: game.winner == Team.coral
+                                      ? 'CORAL WINS!'
+                                      : 'TEAL WINS!',
+                                  buttonLabel: 'PLAY AGAIN',
+                                  onPressed: _reset,
                                 ),
                             ],
                           ),

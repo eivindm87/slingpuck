@@ -27,6 +27,42 @@ void main() {
     expect(state.pucks.single.active, isTrue);
   });
 
+  test('impacts are reported without changing collision physics', () {
+    final state = MatchState(
+      pucks: [
+        PuckState(id: 'a', team: Team.coral, seat: 0, x: 120, y: 450, vx: 500),
+        PuckState(id: 'b', team: Team.coral, seat: 0, x: 157, y: 450),
+      ],
+    );
+    final baseline = state.copy();
+    final impacts = <(double, double, double)>[];
+    stepSlingPhysics(
+      state,
+      1 / 60,
+      onImpact: (x, y, speed) => impacts.add((x, y, speed)),
+    );
+    stepSlingPhysics(baseline, 1 / 60);
+    expect(impacts, hasLength(1));
+    expect(impacts.single.$3, greaterThan(80));
+    expect(state.toJson(), baseline.toJson());
+  });
+
+  test('wall impacts are reported when the puck bounces', () {
+    final state = MatchState(
+      pucks: [
+        PuckState(id: 'a', team: Team.teal, seat: 1, x: 30, y: 100, vx: -500),
+      ],
+    );
+    final impacts = <double>[];
+    stepSlingPhysics(
+      state,
+      1 / 60,
+      onImpact: (_, _, speed) => impacts.add(speed),
+    );
+    expect(impacts, hasLength(1));
+    expect(state.pucks.single.vx, greaterThan(0));
+  });
+
   test('puck crosses through the gate and stays on the board', () {
     final state = MatchState(
       pucks: [

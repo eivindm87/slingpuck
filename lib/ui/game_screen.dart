@@ -9,6 +9,7 @@ import 'package:sling_puck/game/sling_board_physics.dart';
 import 'package:sling_puck/game/sling_physics.dart';
 import 'package:sling_puck/models/match_room.dart';
 import 'package:sling_puck/models/puck_state.dart';
+import 'package:sling_puck/ui/match_result_overlay.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class GameScreen extends StatefulWidget {
@@ -193,6 +194,7 @@ class _GameScreenState extends State<GameScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _game.effectsEnabled = !MediaQuery.disableAnimationsOf(context);
     final myTeam = _isHost ? Team.coral : Team.teal;
     final opponentTeam = _isHost ? Team.teal : Team.coral;
     final won = _room.winnerId == widget.session.user.id;
@@ -255,28 +257,15 @@ class _GameScreenState extends State<GameScreen> {
                                 ),
                               ),
                               if (_completed)
-                                ColoredBox(
-                                  color: const Color(0xdd08191e),
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        _room.winnerId == null
-                                            ? 'MATCH ENDED'
-                                            : won
-                                            ? 'YOU WIN!'
-                                            : 'OPPONENT WINS',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .headlineMedium,
-                                      ),
-                                      const SizedBox(height: 22),
-                                      FilledButton(
-                                        onPressed: widget.onExit,
-                                        child: const Text('BACK TO LOBBY'),
-                                      ),
-                                    ],
-                                  ),
+                                MatchResultOverlay(
+                                  title: _room.winnerId == null
+                                      ? 'MATCH ENDED'
+                                      : won
+                                      ? 'YOU WIN!'
+                                      : 'OPPONENT WINS',
+                                  celebrate: _room.winnerId != null,
+                                  buttonLabel: 'BACK TO LOBBY',
+                                  onPressed: widget.onExit,
                                 ),
                             ],
                           ),

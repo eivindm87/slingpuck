@@ -119,9 +119,9 @@ class SupabaseService {
     final row = await client
         .rpc('get_active_room_for_user', params: {'user_id': userId})
         .maybeSingle();
-    return row == null
-        ? null
-        : MatchRoom.fromJson(Map<String, dynamic>.from(row));
+    return MatchRoom.fromOptionalRpc(
+      row == null ? null : Map<String, dynamic>.from(row),
+    );
   }
 
   Future<Map<String, dynamic>?> getMatchState(String roomId) async {

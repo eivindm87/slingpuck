@@ -31,6 +31,14 @@ class MatchRoom {
     );
   }
 
+  static MatchRoom? fromOptionalRpc(Map<String, dynamic>? json) {
+    if (json == null ||
+        (json.isNotEmpty && json.values.every((value) => value == null))) {
+      return null;
+    }
+    return MatchRoom.fromJson(json);
+  }
+
   final String id;
   final String code;
   final String hostId;

@@ -22,6 +22,8 @@ class SlingBoardGame extends FlameGame {
   MatchState state;
   final Map<int, _Pull> _pulls = {};
   final Map<String, Point<double>> _displayPositions = {};
+  final List<_ImpactSplash> _impacts = [];
+  bool effectsEnabled = true;
   Team? winner;
 
   @override
@@ -30,6 +32,14 @@ class SlingBoardGame extends FlameGame {
   @override
   void update(double dt) {
     super.update(dt);
+    if (effectsEnabled) {
+      for (final impact in _impacts) {
+        impact.age += max(0, dt);
+      }
+      _impacts.removeWhere((impact) => impact.age >= _ImpactSplash.duration);
+    } else {
+      _impacts.clear();
+    }
     if (!isHost) {
       final factor = 1 - exp(-max(0, dt) * 20);
       for (final puck in state.pucks) {
@@ -43,7 +53,7 @@ class SlingBoardGame extends FlameGame {
     }
     if (winner != null) return;
     final oldTop = pucksOnSide(state, Team.teal);
-    stepSlingPhysics(state, dt);
+    stepSlingPhysics(state, dt, onImpact: _addImpact);
     state.version++;
     winner = slingWinner(state);
     if (winner != null || pucksOnSide(state, Team.teal) != oldTop) {
@@ -105,6 +115,22 @@ class SlingBoardGame extends FlameGame {
 
   void applyNetworkState(MatchState next) {
     if (next.version < state.version) return;
+    if (!isHost && next.version > state.version) {
+      final previous = {for (final puck in state.pucks) puck.id: puck};
+      for (final puck in next.pucks) {
+        final old = previous[puck.id];
+        if (old == null || !old.active || !puck.active || old.speed < 60) {
+          continue;
+        }
+        final velocityChange = sqrt(
+          pow(puck.vx - old.vx, 2) + pow(puck.vy - old.vy, 2),
+        );
+        if (velocityChange >= 150) {
+          final position = puckDisplayPosition(old);
+          _addImpact(position.x, position.y, velocityChange / 2);
+        }
+      }
+    }
     for (final puck in state.pucks) {
       _displayPositions.putIfAbsent(puck.id, () => Point(puck.x, puck.y));
     }
@@ -148,6 +174,12 @@ class SlingBoardGame extends FlameGame {
     return true;
   }
 
+  void _addImpact(double x, double y, double speed) {
+    if (!effectsEnabled || speed < 80) return;
+    if (_impacts.length >= 24) _impacts.removeAt(0);
+    _impacts.add(_ImpactSplash(x, y, speed));
+  }
+
   @override
   void render(Canvas canvas) {
     canvas.save();
@@ -155,6 +187,7 @@ class SlingBoardGame extends FlameGame {
     _drawBoard(canvas);
     _drawBands(canvas);
     _drawPucks(canvas);
+    _drawImpacts(canvas);
     canvas.restore();
     super.render(canvas);
   }
@@ -253,6 +286,41 @@ class SlingBoardGame extends FlameGame {
       );
     }
   }
+
+  void _drawImpacts(Canvas canvas) {
+    for (final impact in _impacts) {
+      final progress = impact.age / _ImpactSplash.duration;
+      final opacity = ((1 - progress) * 210).round().clamp(0, 255);
+      final color = impact.y < slingCenter
+          ? const Color(0xff47e0d1)
+          : const Color(0xffff8269);
+      final radius = (8 + 22 * progress) * impact.scale;
+      final center = Offset(impact.x, impact.y);
+      final ring = Paint()
+        ..color = color.withAlpha(opacity)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2 * (1 - progress);
+      canvas.drawCircle(center, radius, ring);
+      final droplets = Paint()..color = color.withAlpha(opacity);
+      for (var i = 0; i < 7; i++) {
+        final angle = i * 2 * pi / 7 + impact.x / 40;
+        final distance = radius * (1.1 + (i % 3) * 0.18);
+        final point = center + Offset(cos(angle), sin(angle)) * distance;
+        canvas.drawCircle(point, (3.4 - 2 * progress) * impact.scale, droplets);
+      }
+    }
+  }
+}
+
+class _ImpactSplash {
+  _ImpactSplash(this.x, this.y, double speed)
+    : scale = (speed / 450).clamp(0.7, 1.4);
+
+  static const duration = 0.42;
+  final double x;
+  final double y;
+  final double scale;
+  double age = 0;
 }
 
 class _Pull {
