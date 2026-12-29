@@ -28,13 +28,15 @@ Future<void> main() async {
 }
 
 class SlingPuckApp extends StatelessWidget {
-  const SlingPuckApp({super.key});
+  const SlingPuckApp({super.key, this.offlineDemo = false});
+
+  final bool offlineDemo;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Sling Puck Online',
+      title: offlineDemo ? 'Sling Puck Demo' : 'Sling Puck Online',
       theme: ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
@@ -53,7 +55,9 @@ class SlingPuckApp extends StatelessWidget {
           labelStyle: TextStyle(color: Color(0xff9cb7bb)),
         ),
       ),
-      home: AppConfig.isConfigured
+      home: offlineDemo
+          ? const DemoScreen()
+          : AppConfig.isConfigured
           ? const AuthGate()
           : const _ConfigurationGate(),
     );
@@ -76,7 +80,9 @@ class _AuthGateState extends State<AuthGate> {
   void initState() {
     super.initState();
     _session = Supabase.instance.client.auth.currentSession;
-    _subscription = Supabase.instance.client.auth.onAuthStateChange.listen((state) {
+    _subscription = Supabase.instance.client.auth.onAuthStateChange.listen((
+      state,
+    ) {
       if (!mounted) return;
       setState(() {
         _session = state.session;
@@ -136,9 +142,7 @@ class _SignedInHomeState extends State<SignedInHome> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(
-        body: Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
     final room = _room;
     if (room != null &&
@@ -230,4 +234,3 @@ class _ConfigurationGateState extends State<_ConfigurationGate> {
           ),
         );
 }
-

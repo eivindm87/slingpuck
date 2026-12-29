@@ -13,6 +13,10 @@ val keystoreProperties = Properties().apply {
     }
 }
 
+val isOfflineDemo = (project.findProperty("target") as? String)
+    ?.replace('\\', '/')
+    ?.endsWith("lib/offline_demo.dart") == true
+
 android {
     namespace = "com.slingpuck.sling_puck"
     compileSdk = maxOf(36, flutter.compileSdkVersion)
@@ -24,7 +28,15 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.slingpuck.sling_puck"
+        applicationId = if (isOfflineDemo) {
+            "com.slingpuck.sling_puck.demo"
+        } else {
+            "com.slingpuck.sling_puck"
+        }
+        manifestPlaceholders["appDisplayName"] =
+            if (isOfflineDemo) "Sling Puck Demo" else "Sling Puck"
+        manifestPlaceholders["authRedirectScheme"] =
+            if (isOfflineDemo) "slingpuck-demo" else "slingpuck"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

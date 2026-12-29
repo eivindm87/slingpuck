@@ -27,6 +27,8 @@ jobs:
       - run: flutter analyze
       - run: flutter test
       - run: flutter build web --release --base-href /slingpuck/
+      - run: flutter build web --release --target lib/offline_demo.dart --base-href /slingpuck/demo/ --output "$GITHUB_WORKSPACE/build/offline-demo"
+      - run: cp -a build/offline-demo build/web/demo
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web

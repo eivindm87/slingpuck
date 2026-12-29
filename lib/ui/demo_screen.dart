@@ -7,9 +7,9 @@ import 'package:sling_puck/models/puck_state.dart';
 import 'package:sling_puck/ui/match_result_overlay.dart';
 
 class DemoScreen extends StatefulWidget {
-  const DemoScreen({required this.onExit, super.key});
+  const DemoScreen({this.onExit, super.key});
 
-  final VoidCallback onExit;
+  final VoidCallback? onExit;
 
   @override
   State<DemoScreen> createState() => _DemoScreenState();
@@ -44,10 +44,13 @@ class _DemoScreenState extends State<DemoScreen> {
             children: [
               Row(
                 children: [
-                  TextButton(
-                    onPressed: widget.onExit,
-                    child: const Text('BACK'),
-                  ),
+                  if (widget.onExit != null)
+                    TextButton(
+                      onPressed: widget.onExit,
+                      child: const Text('BACK'),
+                    )
+                  else
+                    const SizedBox(width: 64),
                   const Spacer(),
                   const Text(
                     'SLING PUCK · LOCAL TWO PLAYERS',

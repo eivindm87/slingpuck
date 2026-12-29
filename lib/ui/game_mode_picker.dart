@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sling_puck/models/game_mode.dart';
 
 class GameModePicker extends StatefulWidget {

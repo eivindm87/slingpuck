@@ -7,6 +7,7 @@ import 'package:sling_puck/game/sling_board_game.dart';
 import 'package:sling_puck/game/sling_board_physics.dart';
 import 'package:sling_puck/game/sling_physics.dart';
 import 'package:sling_puck/models/puck_state.dart';
+import 'package:sling_puck/offline_demo.dart' as offline_demo;
 import 'package:sling_puck/ui/auth_screen.dart';
 import 'package:sling_puck/ui/demo_screen.dart';
 import 'package:sling_puck/ui/match_result_overlay.dart';
@@ -24,6 +25,19 @@ Future<List<int>> _boardPixels(SlingBoardGame game) async {
 }
 
 void main() {
+  testWidgets('standalone demo starts directly on the offline board', (
+    tester,
+  ) async {
+    offline_demo.main();
+    await tester.pump();
+
+    expect(find.text('SLING PUCK · LOCAL TWO PLAYERS'), findsOneWidget);
+    expect(find.text('5 PUCKS'), findsNWidgets(2));
+    expect(find.text('BACK'), findsNothing);
+    expect(find.text('BACKEND SETUP REQUIRED'), findsNothing);
+    expect(find.text('SIGN IN'), findsNothing);
+  });
+
   testWidgets('a puck collision draws a visible splash', (tester) async {
     final state = MatchState(
       pucks: [

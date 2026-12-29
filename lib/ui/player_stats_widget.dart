@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:sling_puck/models/player_stats.dart';
 
 class PlayerStatsWidget extends StatelessWidget {
@@ -26,7 +26,7 @@ class PlayerStatsWidget extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '${stats.rating.toStringAsFixed(0)}',
+                  stats.rating.toStringAsFixed(0),
                   style: const TextStyle(
                     color: Color(0xff4bd1a0),
                     fontWeight: FontWeight.w900,
