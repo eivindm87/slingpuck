@@ -12,52 +12,59 @@ const winningScore = 4;
 const _frictionPerSecond = 0.42;
 const _restitution = 0.84;
 const _maxSpeed = 980.0;
+const _substeps = 3;
 
 List<Team> stepPhysics(MatchState state, double elapsedSeconds) {
-  final delta = min(elapsedSeconds, 1 / 30);
+  final delta = min(elapsedSeconds, 1 / 30) / _substeps;
   final scored = <Team>[];
 
-  for (final puck in state.pucks) {
-    if (!puck.active) continue;
-    puck.x += puck.vx * delta;
-    puck.y += puck.vy * delta;
+  for (var step = 0; step < _substeps; step++) {
+    for (final puck in state.pucks) {
+      if (!puck.active) continue;
+      puck.x += puck.vx * delta;
+      puck.y += puck.vy * delta;
 
-    final damping = pow(_frictionPerSecond, delta).toDouble();
-    puck.vx *= damping;
-    puck.vy *= damping;
-    if (puck.speed < 2) {
-      puck.vx = 0;
-      puck.vy = 0;
+      final damping = pow(_frictionPerSecond, delta).toDouble();
+      puck.vx *= damping;
+      puck.vy *= damping;
+      if (puck.speed < 2) {
+        puck.vx = 0;
+        puck.vy = 0;
+      }
+
+      if (puck.x - puck.radius < wallThickness) {
+        puck.x = wallThickness + puck.radius;
+        puck.vx = puck.vx.abs() * _restitution;
+      } else if (puck.x + puck.radius > fieldWidth - wallThickness) {
+        puck.x = fieldWidth - wallThickness - puck.radius;
+        puck.vx = -puck.vx.abs() * _restitution;
+      }
+
+      final insideGoal =
+          puck.x > goalLeft + puck.radius / 3 &&
+          puck.x < goalRight - puck.radius / 3;
+      if (puck.y - puck.radius < wallThickness && !insideGoal) {
+        puck.y = wallThickness + puck.radius;
+        puck.vy = puck.vy.abs() * _restitution;
+      } else if (puck.y + puck.radius > fieldHeight - wallThickness &&
+          !insideGoal) {
+        puck.y = fieldHeight - wallThickness - puck.radius;
+        puck.vy = -puck.vy.abs() * _restitution;
+      } else if (puck.y + puck.radius < 0) {
+        puck.active = false;
+        if (puck.team == Team.teal) {
+          scored.add(Team.coral);
+        }
+      } else if (puck.y - puck.radius > fieldHeight) {
+        puck.active = false;
+        if (puck.team == Team.coral) {
+          scored.add(Team.teal);
+        }
+      }
     }
 
-    if (puck.x - puck.radius < wallThickness) {
-      puck.x = wallThickness + puck.radius;
-      puck.vx = puck.vx.abs() * _restitution;
-    } else if (puck.x + puck.radius > fieldWidth - wallThickness) {
-      puck.x = fieldWidth - wallThickness - puck.radius;
-      puck.vx = -puck.vx.abs() * _restitution;
-    }
-
-    final insideGoal =
-        puck.x > goalLeft + puck.radius / 3 &&
-        puck.x < goalRight - puck.radius / 3;
-    if (puck.y - puck.radius < wallThickness && !insideGoal) {
-      puck.y = wallThickness + puck.radius;
-      puck.vy = puck.vy.abs() * _restitution;
-    } else if (puck.y + puck.radius > fieldHeight - wallThickness &&
-        !insideGoal) {
-      puck.y = fieldHeight - wallThickness - puck.radius;
-      puck.vy = -puck.vy.abs() * _restitution;
-    } else if (puck.y + puck.radius < 0) {
-      puck.active = false;
-      scored.add(Team.coral);
-    } else if (puck.y - puck.radius > fieldHeight) {
-      puck.active = false;
-      scored.add(Team.teal);
-    }
+    _resolveCollisions(state.pucks);
   }
-
-  _resolveCollisions(state.pucks);
   for (final team in scored) {
     state.scores[team] = state.scores[team]! + 1;
   }
@@ -84,15 +91,18 @@ void _resolveCollisions(List<PuckState> pucks) {
       final normalX = dx / distance;
       final normalY = dy / distance;
       final overlap = minimumDistance - distance;
+      
       first.x -= normalX * overlap / 2;
       first.y -= normalY * overlap / 2;
       second.x += normalX * overlap / 2;
       second.y += normalY * overlap / 2;
 
-      final relativeVelocity =
-          (second.vx - first.vx) * normalX +
-          (second.vy - first.vy) * normalY;
+      final relativeVelocityX = second.vx - first.vx;
+      final relativeVelocityY = second.vy - first.vy;
+      final relativeVelocity = relativeVelocityX * normalX + relativeVelocityY * normalY;
+      
       if (relativeVelocity >= 0) continue;
+      
       final impulse = -(1 + _restitution) * relativeVelocity / 2;
       first.vx -= impulse * normalX;
       first.vy -= impulse * normalY;

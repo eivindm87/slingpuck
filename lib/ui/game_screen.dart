@@ -110,7 +110,10 @@ class _GameScreenState extends State<GameScreen> {
         _game.state.copy(),
         winnerId: winnerId,
       );
-      if (winnerId != null) _game.finished = true;
+      if (winnerId != null) {
+        _game.finished = true;
+        await _service.finalizeMatch(_room.id, winnerId);
+      }
     } on Object catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -226,30 +229,37 @@ class _GameScreenState extends State<GameScreen> {
                               behavior: HitTestBehavior.opaque,
                               onPanStart: (details) {
                                 _dragStart = details.localPosition;
-                                _game.beginDrag(
-                                  details.localPosition.dx /
-                                      constraints.maxWidth *
-                                      fieldWidth,
-                                  details.localPosition.dy /
-                                      constraints.maxHeight *
-                                      fieldHeight,
+                                final pos = _transformTouchPosition(
+                                  details.localPosition,
+                                  constraints,
+                                  _isHost,
                                 );
+                                _game.beginDrag(pos.dx, pos.dy);
                               },
                               onPanUpdate: (details) {
                                 final start = _dragStart;
                                 if (start == null) return;
+                                final pos = _transformTouchPosition(
+                                  details.localPosition,
+                                  constraints,
+                                  _isHost,
+                                );
+                                final startPos = _transformTouchPosition(
+                                  start,
+                                  constraints,
+                                  _isHost,
+                                );
                                 _game.dragBy(
-                                  (details.localPosition.dx - start.dx) /
-                                      constraints.maxWidth *
-                                      fieldWidth,
-                                  (details.localPosition.dy - start.dy) /
-                                      constraints.maxHeight *
-                                      fieldHeight,
+                                  pos.dx - startPos.dx,
+                                  pos.dy - startPos.dy,
                                 );
                               },
                               onPanEnd: (_) => _finishGesture(),
                               onPanCancel: _finishGesture,
-                              child: GameWidget(game: _game),
+                              child: Transform.rotate(
+                                angle: _isHost ? 0 : 3.14159265359,
+                                child: GameWidget(game: _game),
+                              ),
                             ),
                             if (completed)
                               ColoredBox(
@@ -322,6 +332,22 @@ class _GameScreenState extends State<GameScreen> {
   void _finishGesture() {
     _dragStart = null;
     _game.finishDrag();
+  }
+
+  Offset _transformTouchPosition(
+    Offset position,
+    BoxConstraints constraints,
+    bool isHost,
+  ) {
+    var x = position.dx / constraints.maxWidth * fieldWidth;
+    var y = position.dy / constraints.maxHeight * fieldHeight;
+    
+    if (!isHost) {
+      x = fieldWidth - x;
+      y = fieldHeight - y;
+    }
+    
+    return Offset(x, y);
   }
 }
 

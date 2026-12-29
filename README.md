@@ -3,6 +3,26 @@
 A Flutter + Flame 2D game for authenticated 1v1 online play on Android, iOS,
 and web. An offline local demo is available without any backend credentials.
 
+## 🎮 Latest Updates
+
+### Game Improvements
+- **Fixed own-goal bug**: Pucks now only score for the opponent team, preventing self-scores
+- **Board perspective**: Each player watches their own color from the bottom (like chess). The board rotates 180° for guest players
+- **Smoother physics**: Added sub-stepped physics calculations (3 substeps) for more realistic ball movement and collision detection
+- **Better collision handling**: Improved puck-to-puck interactions with more stable velocity resolution
+
+### Competitive Features
+- **Player ratings**: Elo-based rating system (starting at 1500) that updates after each match
+- **Match statistics**: Track wins, losses, win rate, and skill brackets (Beginner → Master)
+- **Rating brackets**: Automatic skill classification based on rating
+- **Trusted match finalization**: Server-side verification of match results before rating updates
+- **Player stats display**: View your rating, record, and rank in the lobby
+
+### Data Privacy
+- **Enhanced data export**: JSON-formatted export of your profile, ratings, and complete match history
+- **GDPR compliance**: Full data portability with readable, structured output
+- **Account deletion**: Secure deletion with cascade cleanup of all associated data
+
 ## Try immediately
 
 ```bash
@@ -28,9 +48,11 @@ The project uses:
 2. Copy `env.example.json` to `env.json`.
 3. Replace `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
    These are public project identifiers. Never place a service-role key here.
-4. Apply
-   `supabase/migrations/20261218000000_sling_puck.sql` with the Supabase SQL
-   editor or `supabase db push`.
+4. Apply all migrations in `supabase/migrations/` with the Supabase SQL editor or `supabase db push`:
+   - `20261218000000_sling_puck.sql` — Base schema (rooms, auth, events)
+   - `20261229000000_add_ratings.sql` — Player ratings and match results
+   - `20261229000001_export_v2.sql` — Enhanced data export
+   - `20261229000002_finalize_match.sql` — Elo-based rating finalization
 5. Deploy the account-deletion Edge Function:
 
    ```bash
@@ -55,6 +77,7 @@ The project uses:
 - Shots are persisted as validated, rate-limited match events and replayed after
   reconnect.
 - Supabase RLS limits reads/writes to room members.
+- Match results are finalized server-side with Elo-based rating updates
 
 This is a casual host-authoritative game, not tournament-grade anti-cheat. A
 competitive release must move physics validation into a trusted server.

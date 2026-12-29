@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:sling_puck/data/supabase_service.dart';
 import 'package:sling_puck/models/match_room.dart';
+import 'package:sling_puck/models/player_stats.dart';
+import 'package:sling_puck/ui/player_stats_widget.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class LobbyScreen extends StatefulWidget {
@@ -29,11 +31,28 @@ class _LobbyScreenState extends State<LobbyScreen> {
   Timer? _fallbackPoll;
   bool _busy = false;
   String? _error;
+  PlayerStats? _stats;
 
   @override
   void initState() {
     super.initState();
     _watchRoom(widget.room);
+    _loadStats();
+  }
+
+  Future<void> _loadStats() async {
+    try {
+      final rating = await _service.getPlayerRating(widget.session.user.id);
+      if (rating != null && mounted) {
+        setState(() {
+          _stats = PlayerStats(
+            rating: rating.rating,
+            gamesPlayed: rating.gamesPlayed,
+            wins: rating.wins,
+          );
+        });
+      }
+    } on Object catch (_) {}
   }
 
   @override
@@ -170,6 +189,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   ),
                 ],
               ),
+              if (_stats != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  child: PlayerStatsWidget(stats: _stats!, compact: true),
+                ),
               Expanded(
                 child: Center(
                   child: SingleChildScrollView(

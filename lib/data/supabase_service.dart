@@ -3,10 +3,38 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sling_puck/models/match_room.dart';
 import 'package:sling_puck/models/puck_state.dart';
 
+class PlayerRating {
+  PlayerRating({
+    required this.rating,
+    required this.gamesPlayed,
+    required this.wins,
+  });
+
+  final num rating;
+  final int gamesPlayed;
+  final int wins;
+
+  double get winRate => gamesPlayed > 0 ? wins / gamesPlayed : 0;
+}
+
 class SupabaseService {
   SupabaseService(this.client);
 
   final SupabaseClient client;
+
+  Future<PlayerRating?> getPlayerRating(String userId) async {
+    final row = await client
+        .from('player_ratings')
+        .select()
+        .eq('user_id', userId)
+        .maybeSingle();
+    if (row == null) return null;
+    return PlayerRating(
+      rating: row['rating'] as num,
+      gamesPlayed: row['games_played'] as int,
+      wins: row['wins'] as int,
+    );
+  }
 
   Future<MatchRoom> createRoom() async {
     final row = await client.rpc('create_room').single();
@@ -37,6 +65,16 @@ class SupabaseService {
     return row == null
         ? null
         : MatchRoom.fromJson(Map<String, dynamic>.from(row));
+  }
+
+  Future<Map<String, dynamic>?> finalizeMatch(
+    String roomId,
+    String winnerId,
+  ) async {
+    return await client.rpc(
+      'finalize_match',
+      params: {'room_id': roomId, 'winner_id': winnerId},
+    ).single();
   }
 
   Future<void> publishState(
@@ -93,11 +131,12 @@ class SupabaseService {
       client.rpc('leave_room', params: {'target_room_id': roomId});
 
   Future<void> exportAccountData() async {
-    final data = await client.rpc('export_my_data');
+    final data = await client.rpc('export_my_data_v2');
+    final jsonStr = (data as Map<String, dynamic>).toString();
     await SharePlus.instance.share(
       ShareParams(
-        title: 'Sling Puck account data',
-        text: data.toString(),
+        title: 'Sling Puck account data - $DateTime.now()',
+        text: jsonStr,
       ),
     );
   }
