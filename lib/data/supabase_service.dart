@@ -2,6 +2,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sling_puck/models/match_room.dart';
 import 'package:sling_puck/models/puck_state.dart';
+import 'package:sling_puck/ui/leaderboard_widget.dart';
 
 class PlayerRating {
   PlayerRating({
@@ -36,6 +37,22 @@ class SupabaseService {
     );
   }
 
+  Future<List<LeaderboardEntry>> getLeaderboard({int limit = 50}) async {
+    final rows = await client.rpc(
+      'get_leaderboard',
+      params: {'limit_count': limit},
+    ) as List<dynamic>;
+    return rows
+        .map((row) => LeaderboardEntry(
+              rank: row['rank'] as int,
+              displayName: row['display_name'] as String,
+              rating: row['rating'] as num,
+              gamesPlayed: row['games_played'] as int,
+              wins: row['wins'] as int,
+            ))
+        .toList();
+  }
+
   Future<MatchRoom> createRoom() async {
     final row = await client.rpc('create_room').single();
     return MatchRoom.fromJson(Map<String, dynamic>.from(row));
@@ -55,16 +72,25 @@ class SupabaseService {
 
   Future<MatchRoom?> resumeRoom(String userId) async {
     final row = await client
-        .from('rooms')
-        .select()
-        .or('host_id.eq.$userId,guest_id.eq.$userId')
-        .inFilter('status', ['waiting', 'active'])
-        .order('updated_at')
-        .limit(1)
+        .rpc('get_active_room_for_user', params: {'user_id': userId})
         .maybeSingle();
     return row == null
         ? null
         : MatchRoom.fromJson(Map<String, dynamic>.from(row));
+  }
+
+  Future<Map<String, dynamic>?> getMatchState(String roomId) async {
+    return await client
+        .rpc('get_match_state', params: {'room_id': roomId})
+        .maybeSingle();
+  }
+
+  Future<List<Map<String, dynamic>>> getUnprocessedEvents(String roomId) async {
+    final rows = await client.rpc(
+      'get_unprocessed_events',
+      params: {'room_id': roomId},
+    ) as List<dynamic>;
+    return rows.map((r) => Map<String, dynamic>.from(r as Map)).toList();
   }
 
   Future<Map<String, dynamic>?> finalizeMatch(

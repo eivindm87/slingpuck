@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sling_puck/data/supabase_service.dart';
 import 'package:sling_puck/models/match_room.dart';
 import 'package:sling_puck/models/player_stats.dart';
+import 'package:sling_puck/ui/leaderboard_widget.dart';
 import 'package:sling_puck/ui/player_stats_widget.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -32,6 +33,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
   bool _busy = false;
   String? _error;
   PlayerStats? _stats;
+  List<LeaderboardEntry> _leaderboard = [];
+  bool _loadingLeaderboard = false;
 
   @override
   void initState() {
@@ -53,6 +56,23 @@ class _LobbyScreenState extends State<LobbyScreen> {
         });
       }
     } on Object catch (_) {}
+    _loadLeaderboard();
+  }
+
+  Future<void> _loadLeaderboard() async {
+    if (!mounted) return;
+    setState(() => _loadingLeaderboard = true);
+    try {
+      final entries = await _service.getLeaderboard(limit: 10);
+      if (mounted) {
+        setState(() {
+          _leaderboard = entries;
+        });
+      }
+    } on Object catch (_) {
+    } finally {
+      if (mounted) setState(() => _loadingLeaderboard = false);
+    }
   }
 
   @override
@@ -303,6 +323,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
                                     ),
                                   ),
                                 ),
+                              const SizedBox(height: 20),
+                              LeaderboardWidget(
+                                entries: _leaderboard,
+                                isLoading: _loadingLeaderboard,
+                              ),
                             ],
                           ),
                         ),
