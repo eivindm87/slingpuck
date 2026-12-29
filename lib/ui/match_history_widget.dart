@@ -1,5 +1,4 @@
-import 'package:flutter/material.dart';
-import 'package:sling_puck/models/player_stats.dart';
+import 'package:material_ui/material_ui.dart';
 
 class MatchHistoryEntry {
   MatchHistoryEntry({

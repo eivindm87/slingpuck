@@ -31,6 +31,26 @@ Puck impacts create short splashes, and the winner is celebrated with
 fireworks. These animations are disabled when the device requests reduced
 motion. The offline game is also available from the sign-in screen and lobby.
 
+The GitHub Pages deployment also builds a standalone browser demo at
+`https://eivindm87.github.io/slingpuck/demo/`, opening directly into the local
+two-player game without login or backend configuration.
+
+### Share an Android offline demo
+
+Build a separate, signed demo APK with the Android release prerequisites and
+signing setup below:
+
+```powershell
+flutter build apk --release --target=lib/offline_demo.dart
+```
+
+The output is `build/app/outputs/flutter-apk/app-release.apk`. It starts
+directly in the local two-player game without a Supabase configuration or
+login. It has a separate Android application ID and can coexist with the
+online app. Share only the APK; never share the upload keystore or signing
+configuration. Android may require recipients to allow installation from
+their chosen file-sharing app. Only install APKs from a source you trust.
+
 ## Flutter
 
 The project uses:
