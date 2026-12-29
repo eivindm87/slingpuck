@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:sling_puck/models/match_room.dart';
 import 'package:sling_puck/models/puck_state.dart';
 import 'package:sling_puck/ui/leaderboard_widget.dart';
+import 'package:sling_puck/ui/match_history_widget.dart';
 
 class PlayerRating {
   PlayerRating({
@@ -50,6 +51,45 @@ class SupabaseService {
               gamesPlayed: row['games_played'] as int,
               wins: row['wins'] as int,
             ))
+        .toList();
+  }
+
+  Future<List<MatchHistoryEntry>> getMatchHistory({
+    String? userId,
+    int limit = 20,
+  }) async {
+    final query = client.from('match_results').select(
+      'id,host_id,guest_id,winner_id,host_rating_before,host_rating_after,guest_rating_before,guest_rating_after,duration_seconds,created_at'
+    );
+
+    if (userId != null) {
+      query.or('host_id.eq.$userId,guest_id.eq.$userId');
+    }
+
+    final rows = await query.order('created_at', ascending: false).limit(limit);
+
+    return (rows as List<dynamic>)
+        .map((row) {
+          final isHost = row['host_id'] == userId;
+          final opponentId = isHost ? row['guest_id'] : row['host_id'];
+          final won = row['winner_id'] == userId;
+          final ratingBefore = isHost
+              ? row['host_rating_before'] as num?
+              : row['guest_rating_before'] as num?;
+          final ratingAfter = isHost
+              ? row['host_rating_after'] as num?
+              : row['guest_rating_after'] as num?;
+
+          return MatchHistoryEntry(
+            matchId: row['id'] as String,
+            opponentName: 'Player $opponentId',
+            won: won,
+            ratingBefore: ratingBefore,
+            ratingAfter: ratingAfter,
+            duration: row['duration_seconds'] as int? ?? 0,
+            completedAt: DateTime.parse(row['created_at'] as String),
+          );
+        })
         .toList();
   }
 

@@ -5,7 +5,9 @@ import 'package:sling_puck/data/supabase_service.dart';
 import 'package:sling_puck/models/match_room.dart';
 import 'package:sling_puck/models/player_stats.dart';
 import 'package:sling_puck/ui/leaderboard_widget.dart';
+import 'package:sling_puck/ui/match_history_widget.dart';
 import 'package:sling_puck/ui/player_stats_widget.dart';
+import 'package:sling_puck/ui/settings_dialog.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class LobbyScreen extends StatefulWidget {
@@ -35,6 +37,8 @@ class _LobbyScreenState extends State<LobbyScreen> {
   PlayerStats? _stats;
   List<LeaderboardEntry> _leaderboard = [];
   bool _loadingLeaderboard = false;
+  List<MatchHistoryEntry> _matchHistory = [];
+  bool _loadingHistory = false;
 
   @override
   void initState() {
@@ -72,6 +76,26 @@ class _LobbyScreenState extends State<LobbyScreen> {
     } on Object catch (_) {
     } finally {
       if (mounted) setState(() => _loadingLeaderboard = false);
+    }
+    _loadMatchHistory();
+  }
+
+  Future<void> _loadMatchHistory() async {
+    if (!mounted) return;
+    setState(() => _loadingHistory = true);
+    try {
+      final history = await _service.getMatchHistory(
+        userId: widget.session.user.id,
+        limit: 10,
+      );
+      if (mounted) {
+        setState(() {
+          _matchHistory = history;
+        });
+      }
+    } on Object catch (_) {
+    } finally {
+      if (mounted) setState(() => _loadingHistory = false);
     }
   }
 
@@ -204,6 +228,21 @@ class _LobbyScreenState extends State<LobbyScreen> {
                   TextButton(
                     onPressed: _busy
                         ? null
+                        : () {
+                            showDialog<void>(
+                              context: context,
+                              builder: (context) => SettingsDialog(
+                                displayName: widget.session.user.userMetadata?['display_name'] ?? 'Player',
+                                email: widget.session.user.email ?? '',
+                              ),
+                            );
+                          },
+                    child: const Text('SETTINGS'),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: _busy
+                        ? null
                         : () => Supabase.instance.client.auth.signOut(),
                     child: const Text('SIGN OUT'),
                   ),
@@ -327,6 +366,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
                               LeaderboardWidget(
                                 entries: _leaderboard,
                                 isLoading: _loadingLeaderboard,
+                              ),
+                              const SizedBox(height: 20),
+                              MatchHistoryWidget(
+                                entries: _matchHistory,
+                                isLoading: _loadingHistory,
                               ),
                             ],
                           ),
