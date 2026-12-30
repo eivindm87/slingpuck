@@ -164,6 +164,8 @@ class SupabaseService {
     required String roomId,
     required String userId,
     required String puckId,
+    required double x,
+    required double y,
     required double dx,
     required double dy,
   }) async {
@@ -171,7 +173,7 @@ class SupabaseService {
       'room_id': roomId,
       'user_id': userId,
       'kind': 'launch',
-      'payload': {'puck_id': puckId, 'dx': dx, 'dy': dy},
+      'payload': {'puck_id': puckId, 'x': x, 'y': y, 'dx': dx, 'dy': dy},
     });
   }
 

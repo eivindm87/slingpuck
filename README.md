@@ -7,8 +7,10 @@ and web. An offline local demo is available without any backend credentials.
 
 The local two-player demo uses a center gate and five pucks per side. The
 online game uses the same board and rotates the guest's view so each player
-sees their own side at the bottom. Online play requires a configured Supabase
-project and still needs end-to-end testing against a real backend.
+sees their own side at the bottom. The online match displays the signed-in
+player's ID and their opponent's ID from the Supabase room. Online play
+requires a configured Supabase project and still needs end-to-end testing
+against a real backend.
 
 The online mode is host-authoritative: server-side result checks do not prove
 that a client simulated a match honestly. Do not treat it as a trusted
@@ -22,18 +24,26 @@ flutter run -d chrome
 ```
 
 Choose **TRY OFFLINE DEMO** on the setup screen for a local two-player game.
-Each side starts with five pucks. Pull a puck toward your own end and release
-it to send it through the center gate. The first player to clear every puck
-from their side wins. Pucks belong to whichever side they are currently on;
-there are no end goals. On a touchscreen, both players can shoot at once.
-The bands are represented visually; pulls can start from anywhere on your side.
-Puck impacts create short splashes, and the winner is celebrated with
+Each side starts with five pucks. Drag a puck back into your elastic band and
+release it to send it through the center gate. Releasing before the puck reaches
+the band leaves it where you placed it. The first player to clear every puck
+from their side wins. Pucks turn to fire or ice when they cross into that side.
+Players control all pucks on their own side; there are no end goals.
+In the local lobby, choose **FIRE AT WILL** to shoot simultaneously or
+**TURN BASED** to alternate shots. In turn-based play, a random side starts,
+repositioning without shooting is free, and the next turn begins when all pucks
+stop. The mode cannot be changed during a match; leave the match to return to
+the lobby. Restarting starts a new match in the same mode. These modes are
+currently available offline only.
+Puck collisions create fire
+or frost based on the striking puck, and the winner is celebrated with
 fireworks. These animations are disabled when the device requests reduced
 motion. The offline game is also available from the sign-in screen and lobby.
+Its `userId1` and `userId2` labels are placeholders, not actual accounts.
 
 The GitHub Pages deployment also builds a standalone browser demo at
 `https://eivindm87.github.io/slingpuck/demo/`, opening directly into the local
-two-player game without login or backend configuration.
+lobby without login or backend configuration.
 
 ### Share an Android offline demo
 

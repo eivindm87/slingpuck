@@ -14,7 +14,12 @@ const _restitution = 0.84;
 const _maxSpeed = 980.0;
 const _substeps = 3;
 
-typedef PuckImpactCallback = void Function(double x, double y, double speed);
+typedef PuckImpactCallback = void Function(
+  double x,
+  double y,
+  double speed,
+  Set<Team>? elements,
+);
 
 List<Team> stepPhysics(MatchState state, double elapsedSeconds) {
   final delta = min(elapsedSeconds, 1 / 30) / _substeps;
@@ -77,6 +82,7 @@ List<Team> stepPhysics(MatchState state, double elapsedSeconds) {
 void resolvePuckCollisions(
   List<PuckState> pucks, {
   PuckImpactCallback? onImpact,
+  Team Function(PuckState puck)? elementForPuck,
 }) {
   for (var firstIndex = 0; firstIndex < pucks.length; firstIndex++) {
     final first = pucks[firstIndex];
@@ -111,11 +117,25 @@ void resolvePuckCollisions(
 
       if (relativeVelocity >= 0) continue;
 
-      onImpact?.call(
-        (first.x + second.x) / 2,
-        (first.y + second.y) / 2,
-        -relativeVelocity,
-      );
+      if (onImpact != null) {
+        final firstApproach = max(0.0, first.vx * normalX + first.vy * normalY);
+        final secondApproach = max(
+          0.0,
+          -(second.vx * normalX + second.vy * normalY),
+        );
+        final elements = <Team>{
+          if (firstApproach >= secondApproach)
+            elementForPuck?.call(first) ?? first.team,
+          if (secondApproach >= firstApproach)
+            elementForPuck?.call(second) ?? second.team,
+        };
+        onImpact(
+          (first.x + second.x) / 2,
+          (first.y + second.y) / 2,
+          -relativeVelocity,
+          elements,
+        );
+      }
 
       final impulse = -(1 + _restitution) * relativeVelocity / 2;
       first.vx -= impulse * normalX;

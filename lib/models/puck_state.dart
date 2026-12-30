@@ -54,13 +54,54 @@ class PuckState {
   PuckState copy() => PuckState.fromJson(toJson());
 }
 
+class MatchImpact {
+  MatchImpact({
+    required this.version,
+    required this.index,
+    required this.x,
+    required this.y,
+    required this.speed,
+    required Set<Team> elements,
+  }) : elements = Set.unmodifiable(elements);
+
+  factory MatchImpact.fromJson(Map<String, dynamic> json) => MatchImpact(
+    version: (json['version'] as num).toInt(),
+    index: (json['index'] as num).toInt(),
+    x: (json['x'] as num).toDouble(),
+    y: (json['y'] as num).toDouble(),
+    speed: (json['speed'] as num).toDouble(),
+    elements: (json['elements'] as List<dynamic>)
+        .map((value) => Team.values.byName(value as String))
+        .toSet(),
+  );
+
+  final int version;
+  final int index;
+  final double x;
+  final double y;
+  final double speed;
+  final Set<Team> elements;
+
+  String get id => '$version:$index';
+
+  Map<String, dynamic> toJson() => {
+    'version': version,
+    'index': index,
+    'x': x,
+    'y': y,
+    'speed': speed,
+    'elements': elements.map((team) => team.name).toList(),
+  };
+}
+
 class MatchState {
   MatchState({
     required this.pucks,
     Map<Team, int>? scores,
+    List<MatchImpact>? impacts,
     this.version = 0,
-  }) : scores = scores ??
-            <Team, int>{Team.coral: 0, Team.teal: 0};
+  }) : scores = scores ?? <Team, int>{Team.coral: 0, Team.teal: 0},
+       impacts = impacts ?? [];
 
   factory MatchState.initial() {
     const columns = <double>[86, 126, 166, 206];
@@ -97,11 +138,16 @@ class MatchState {
               (json['scores']?['coral'] as num?)?.toInt() ?? 0,
           Team.teal: (json['scores']?['teal'] as num?)?.toInt() ?? 0,
         },
+        impacts: (json['impacts'] as List<dynamic>? ?? const [])
+            .map((item) =>
+                MatchImpact.fromJson(Map<String, dynamic>.from(item as Map)))
+            .toList(),
         version: (json['version'] as num?)?.toInt() ?? 0,
       );
 
   final List<PuckState> pucks;
   final Map<Team, int> scores;
+  final List<MatchImpact> impacts;
   int version;
 
   Map<String, dynamic> toJson() => {
@@ -110,12 +156,14 @@ class MatchState {
           'coral': scores[Team.coral],
           'teal': scores[Team.teal],
         },
+        'impacts': impacts.map((impact) => impact.toJson()).toList(),
         'version': version,
       };
 
   MatchState copy() => MatchState(
         pucks: pucks.map((puck) => puck.copy()).toList(),
         scores: {...scores},
+        impacts: List.of(impacts),
         version: version,
       );
 }
