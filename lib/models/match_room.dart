@@ -48,5 +48,11 @@ class MatchRoom {
   final MatchState state;
   final DateTime updatedAt;
 
+  String? opponentIdFor(String userId) {
+    if (userId == hostId) return guestId;
+    if (userId == guestId) return hostId;
+    throw StateError('The current user is not a participant in this room.');
+  }
+
   int seatFor(String userId) => hostId == userId ? 0 : 1;
 }

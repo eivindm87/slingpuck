@@ -1,10 +1,12 @@
 import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sling_puck/game/puck_theme.dart';
 import 'package:sling_puck/game/sling_board_game.dart';
 import 'package:sling_puck/game/sling_board_physics.dart';
 import 'package:sling_puck/game/sling_physics.dart';
 import 'package:sling_puck/models/puck_state.dart';
 import 'package:sling_puck/ui/match_result_overlay.dart';
+import 'package:sling_puck/ui/player_label.dart';
 
 class DemoScreen extends StatefulWidget {
   const DemoScreen({this.onExit, super.key});
@@ -16,15 +18,11 @@ class DemoScreen extends StatefulWidget {
 }
 
 class _DemoScreenState extends State<DemoScreen> {
-  late SlingBoardGame _game;
-
-  @override
-  void initState() {
-    super.initState();
-    _game = _newGame();
-  }
+  SlingBoardGame? _game;
+  SlingPlayMode _mode = SlingPlayMode.fireAtWill;
 
   SlingBoardGame _newGame() => SlingBoardGame(
+    mode: _mode,
     onChanged: () {
       if (mounted) setState(() {});
     },
@@ -32,9 +30,31 @@ class _DemoScreenState extends State<DemoScreen> {
 
   void _reset() => setState(() => _game = _newGame());
 
+  Future<void> _leaveMatch() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Leave this match?'),
+        content: const Text('Your current match will end.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('CANCEL'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('LEAVE MATCH'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) setState(() => _game = null);
+  }
+
   @override
   Widget build(BuildContext context) {
     final game = _game;
+    if (game == null) return _buildLobby();
     game.effectsEnabled = !MediaQuery.disableAnimationsOf(context);
     return Scaffold(
       body: SafeArea(
@@ -44,19 +64,22 @@ class _DemoScreenState extends State<DemoScreen> {
             children: [
               Row(
                 children: [
-                  if (widget.onExit != null)
-                    TextButton(
-                      onPressed: widget.onExit,
-                      child: const Text('BACK'),
-                    )
-                  else
-                    const SizedBox(width: 64),
-                  const Spacer(),
-                  const Text(
-                    'SLING PUCK · LOCAL TWO PLAYERS',
-                    style: TextStyle(fontSize: 10, fontWeight: FontWeight.w900),
+                  TextButton(
+                    onPressed: _leaveMatch,
+                    child: const Text('LOBBY'),
                   ),
-                  const Spacer(),
+                  const Expanded(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'SLING PUCK · LOCAL TWO PLAYERS',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
                   IconButton(
                     tooltip: 'Restart',
                     onPressed: _reset,
@@ -64,9 +87,38 @@ class _DemoScreenState extends State<DemoScreen> {
                   ),
                 ],
               ),
-              _SideCount(
-                label: 'TEAL · TOP',
-                color: const Color(0xff20c7b7),
+              Text(
+                _mode == SlingPlayMode.fireAtWill
+                    ? 'FIRE AT WILL'
+                    : 'TURN BASED',
+                style: const TextStyle(
+                  color: Color(0xffa6bbba),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              if (_mode == SlingPlayMode.turnBased)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    game.waitingForPucks
+                        ? 'WAIT FOR PUCKS TO STOP'
+                        : game.currentTurn == Team.coral
+                        ? "FIRE'S TURN"
+                        : "ICE'S TURN",
+                    style: TextStyle(
+                      color: game.currentTurn == Team.coral
+                          ? fireColor
+                          : iceColor,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              PlayerLabel(
+                label: 'ICE · TOP',
+                playerId: 'userId2 (placeholder)',
+                color: iceColor,
                 count: pucksOnSide(game.state, Team.teal),
               ),
               Expanded(
@@ -119,8 +171,8 @@ class _DemoScreenState extends State<DemoScreen> {
                                 MatchResultOverlay(
                                   subtitle: 'ALL PUCKS CLEARED!',
                                   title: game.winner == Team.coral
-                                      ? 'CORAL WINS!'
-                                      : 'TEAL WINS!',
+                                      ? 'FIRE WINS!'
+                                      : 'ICE WINS!',
                                   buttonLabel: 'PLAY AGAIN',
                                   onPressed: _reset,
                                 ),
@@ -132,9 +184,10 @@ class _DemoScreenState extends State<DemoScreen> {
                   ),
                 ),
               ),
-              _SideCount(
-                label: 'CORAL · BOTTOM',
-                color: const Color(0xffff5c56),
+              PlayerLabel(
+                label: 'FIRE · BOTTOM',
+                playerId: 'userId1 (placeholder)',
+                color: fireColor,
                 count: pucksOnSide(game.state, Team.coral),
               ),
               const SizedBox(height: 6),
@@ -149,44 +202,84 @@ class _DemoScreenState extends State<DemoScreen> {
       ),
     );
   }
-}
 
-class _SideCount extends StatelessWidget {
-  const _SideCount({
-    required this.label,
-    required this.color,
-    required this.count,
-  });
-
-  final String label;
-  final Color color;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-    child: Row(
-      children: [
-        Container(
-          width: 11,
-          height: 11,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            label,
-            style: const TextStyle(
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1.8,
+  Widget _buildLobby() => Scaffold(
+    body: SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: widget.onExit == null
+                  ? const SizedBox(height: 48)
+                  : TextButton(
+                      onPressed: widget.onExit,
+                      child: const Text('BACK'),
+                    ),
             ),
-          ),
+            Expanded(
+              child: Center(
+                child: SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text(
+                          'LOCAL LOBBY',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        const Text('CHOOSE YOUR GAME MODE'),
+                        const SizedBox(height: 24),
+                        SegmentedButton<SlingPlayMode>(
+                          showSelectedIcon: false,
+                          segments: const [
+                            ButtonSegment(
+                              value: SlingPlayMode.fireAtWill,
+                              label: Text('FIRE AT WILL'),
+                            ),
+                            ButtonSegment(
+                              value: SlingPlayMode.turnBased,
+                              label: Text('TURN BASED'),
+                            ),
+                          ],
+                          selected: {_mode},
+                          onSelectionChanged: (selection) =>
+                              setState(() => _mode = selection.single),
+                          style: SegmentedButton.styleFrom(
+                            textStyle: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          _mode == SlingPlayMode.fireAtWill
+                              ? 'Both players can shoot at the same time.'
+                              : 'Take turns shooting. A random player starts.',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Color(0xffa6bbba)),
+                        ),
+                        const SizedBox(height: 24),
+                        FilledButton(
+                          onPressed: _reset,
+                          child: const Text('PLAY'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-        Text(
-          '$count PUCKS',
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w900),
-        ),
-      ],
+      ),
     ),
   );
 }

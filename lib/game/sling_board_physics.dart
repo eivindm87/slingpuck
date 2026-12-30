@@ -9,6 +9,8 @@ const slingGateRight = 212.0;
 const slingDividerThickness = 14.0;
 const slingPucksPerSide = 5;
 
+Team slingSideAt(double y) => y < slingCenter ? Team.teal : Team.coral;
+
 Point<double> slingBoardPosition(double x, double y, {required bool rotated}) =>
     rotated ? Point(fieldWidth - x, fieldHeight - y) : Point(x, y);
 
@@ -41,11 +43,7 @@ MatchState initialSlingState() {
 }
 
 int pucksOnSide(MatchState state, Team side) => state.pucks
-    .where(
-      (puck) =>
-          puck.active &&
-          (side == Team.teal ? puck.y < slingCenter : puck.y >= slingCenter),
-    )
+    .where((puck) => puck.active && slingSideAt(puck.y) == side)
     .length;
 
 Team? slingWinner(MatchState state) {
@@ -92,7 +90,11 @@ void stepSlingPhysics(
         onImpact,
       );
     }
-    resolvePuckCollisions(state.pucks, onImpact: onImpact);
+    resolvePuckCollisions(
+      state.pucks,
+      onImpact: onImpact,
+      elementForPuck: (puck) => slingSideAt(puck.y),
+    );
     for (final puck in state.pucks.where((puck) => puck.active)) {
       _keepInBoard(puck, restitution, onImpact);
       _collideDivider(puck, puck.y, 0, slingGateLeft, restitution, onImpact);
@@ -119,23 +121,23 @@ void _keepInBoard(
   final bottom = fieldHeight - wallThickness - puck.radius;
   if (puck.x < left) {
     puck.x = left;
-    if (puck.vx < 0) onImpact?.call(wallThickness, puck.y, -puck.vx);
+    if (puck.vx < 0) onImpact?.call(wallThickness, puck.y, -puck.vx, null);
     puck.vx = puck.vx.abs() * restitution;
   } else if (puck.x > right) {
     puck.x = right;
     if (puck.vx > 0) {
-      onImpact?.call(fieldWidth - wallThickness, puck.y, puck.vx);
+      onImpact?.call(fieldWidth - wallThickness, puck.y, puck.vx, null);
     }
     puck.vx = -puck.vx.abs() * restitution;
   }
   if (puck.y < top) {
     puck.y = top;
-    if (puck.vy < 0) onImpact?.call(puck.x, wallThickness, -puck.vy);
+    if (puck.vy < 0) onImpact?.call(puck.x, wallThickness, -puck.vy, null);
     puck.vy = puck.vy.abs() * restitution;
   } else if (puck.y > bottom) {
     puck.y = bottom;
     if (puck.vy > 0) {
-      onImpact?.call(puck.x, fieldHeight - wallThickness, puck.vy);
+      onImpact?.call(puck.x, fieldHeight - wallThickness, puck.vy, null);
     }
     puck.vy = -puck.vy.abs() * restitution;
   }
@@ -177,6 +179,7 @@ void _collideDivider(
       puck.x - dx * puck.radius,
       puck.y - dy * puck.radius,
       -velocity,
+      null,
     );
     puck.vx -= (1 + restitution) * velocity * dx;
     puck.vy -= (1 + restitution) * velocity * dy;

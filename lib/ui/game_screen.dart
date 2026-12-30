@@ -4,12 +4,14 @@ import 'dart:math' as math;
 import 'package:flame/game.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sling_puck/data/supabase_service.dart';
+import 'package:sling_puck/game/puck_theme.dart';
 import 'package:sling_puck/game/sling_board_game.dart';
 import 'package:sling_puck/game/sling_board_physics.dart';
 import 'package:sling_puck/game/sling_physics.dart';
 import 'package:sling_puck/models/match_room.dart';
 import 'package:sling_puck/models/puck_state.dart';
 import 'package:sling_puck/ui/match_result_overlay.dart';
+import 'package:sling_puck/ui/player_label.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class GameScreen extends StatefulWidget {
@@ -215,9 +217,11 @@ class _GameScreenState extends State<GameScreen> {
                   TextButton(onPressed: _exit, child: const Text('EXIT')),
                 ],
               ),
-              _SideCount(
+              MatchPlayerLabel(
+                room: _room,
+                currentUserId: widget.session.user.id,
+                isOpponent: true,
                 team: opponentTeam,
-                label: 'OPPONENT',
                 count: pucksOnSide(_game.state, opponentTeam),
               ),
               Expanded(
@@ -279,9 +283,11 @@ class _GameScreenState extends State<GameScreen> {
                   ),
                 ),
               ),
-              _SideCount(
+              MatchPlayerLabel(
+                room: _room,
+                currentUserId: widget.session.user.id,
+                isOpponent: false,
                 team: myTeam,
-                label: 'YOU · ${myTeam.name.toUpperCase()}',
                 count: pucksOnSide(_game.state, myTeam),
               ),
               const Text(
@@ -301,30 +307,31 @@ class _GameScreenState extends State<GameScreen> {
   }
 }
 
-class _SideCount extends StatelessWidget {
-  const _SideCount({
+class MatchPlayerLabel extends StatelessWidget {
+  const MatchPlayerLabel({
+    required this.room,
+    required this.currentUserId,
+    required this.isOpponent,
     required this.team,
-    required this.label,
     required this.count,
+    super.key,
   });
 
+  final MatchRoom room;
+  final String currentUserId;
+  final bool isOpponent;
   final Team team;
-  final String label;
   final int count;
 
   @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Icon(
-        Icons.circle,
-        size: 12,
-        color: team == Team.coral
-            ? const Color(0xffff5c56)
-            : const Color(0xff20c7b7),
-      ),
-      const SizedBox(width: 8),
-      Expanded(child: Text(label)),
-      Text('$count PUCKS'),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final opponentId = room.opponentIdFor(currentUserId);
+    final playerId = isOpponent ? opponentId : currentUserId;
+    return PlayerLabel(
+      label: '${isOpponent ? 'OPPONENT' : 'YOU'} · ${puckElementName(team)}',
+      playerId: playerId ?? 'Waiting for opponent',
+      color: puckColor(team),
+      count: count,
+    );
+  }
 }

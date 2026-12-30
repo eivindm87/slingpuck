@@ -39,12 +39,63 @@ void main() {
     stepSlingPhysics(
       state,
       1 / 60,
-      onImpact: (x, y, speed) => impacts.add((x, y, speed)),
+      onImpact: (x, y, speed, _) => impacts.add((x, y, speed)),
     );
     stepSlingPhysics(baseline, 1 / 60);
     expect(impacts, hasLength(1));
     expect(impacts.single.$3, greaterThan(80));
     expect(state.toJson(), baseline.toJson());
+  });
+
+  test(
+    'collision effects follow the striking puck, including head-on hits',
+    () {
+      Set<Team> impact(Team left, Team right, double leftVx, double rightVx) {
+        final pucks = [
+          PuckState(id: 'a', team: left, seat: 0, x: 120, y: 450, vx: leftVx),
+          PuckState(id: 'b', team: right, seat: 1, x: 150, y: 450, vx: rightVx),
+        ];
+        Set<Team>? result;
+        resolvePuckCollisions(
+          pucks,
+          onImpact: (_, _, _, elements) => result = elements,
+        );
+        return result!;
+      }
+
+      expect(impact(Team.coral, Team.teal, 500, 0), {Team.coral});
+      expect(impact(Team.coral, Team.teal, 0, -500), {Team.teal});
+      expect(impact(Team.teal, Team.teal, 10, 0), {Team.teal});
+      expect(impact(Team.coral, Team.coral, 10, 0), {Team.coral});
+      expect(impact(Team.coral, Team.teal, 500, -500), {Team.coral, Team.teal});
+    },
+  );
+
+  test('collision effects follow the puck side after it crosses', () {
+    for (final side in Team.values) {
+      final y = side == Team.teal ? 200.0 : 450.0;
+      final originalTeam = side == Team.teal ? Team.coral : Team.teal;
+      final state = MatchState(
+        pucks: [
+          PuckState(
+            id: 'striker',
+            team: originalTeam,
+            seat: 0,
+            x: 120,
+            y: y,
+            vx: 500,
+          ),
+          PuckState(id: 'target', team: side, seat: 1, x: 157, y: y),
+        ],
+      );
+      Set<Team>? elements;
+      stepSlingPhysics(
+        state,
+        1 / 60,
+        onImpact: (_, _, _, impactElements) => elements = impactElements,
+      );
+      expect(elements, {side});
+    }
   });
 
   test('wall impacts are reported when the puck bounces', () {
@@ -57,7 +108,7 @@ void main() {
     stepSlingPhysics(
       state,
       1 / 60,
-      onImpact: (_, _, speed) => impacts.add(speed),
+      onImpact: (_, _, speed, _) => impacts.add(speed),
     );
     expect(impacts, hasLength(1));
     expect(state.pucks.single.vx, greaterThan(0));
@@ -139,6 +190,118 @@ void main() {
     game.endPull(2);
     expect(top.vy, greaterThan(0));
     expect(bottom.vy, lessThan(0));
+  });
+
+  test('turn-based play switches only after a shot and all pucks stop', () {
+    for (final first in Team.values) {
+      final game = SlingBoardGame(
+        mode: SlingPlayMode.turnBased,
+        startingSide: first,
+        onChanged: () {},
+      );
+      final own = game.state.pucks.firstWhere(
+        (puck) => slingSideAt(puck.y) == first,
+      );
+      final opponent = game.state.pucks.firstWhere(
+        (puck) => slingSideAt(puck.y) != first,
+      );
+      final direction = first == Team.teal ? -1 : 1;
+      final originalY = own.y;
+
+      game.beginPull(1, opponent.x, opponent.y);
+      game.movePull(1, opponent.x, opponent.y - direction * 100);
+      game.endPull(1);
+      expect(opponent.speed, 0);
+
+      game.beginPull(2, own.x, own.y);
+      game.movePull(2, own.x, own.y + direction * 20);
+      game.endPull(2);
+      expect(own.y, originalY + direction * 20);
+      expect(game.currentTurn, first);
+      expect(game.waitingForPucks, isFalse);
+
+      game.beginPull(3, own.x, own.y);
+      game.movePull(3, own.x, own.y + direction * 100);
+      game.endPull(3, cancel: true);
+      expect(game.currentTurn, first);
+      expect(own.speed, 0);
+
+      game.beginPull(4, own.x, own.y);
+      game.movePull(4, own.x, own.y + direction * 100);
+      game.endPull(4);
+      expect(own.speed, greaterThan(0));
+      expect(game.waitingForPucks, isTrue);
+      game.beginPull(5, opponent.x, opponent.y);
+      game.movePull(5, opponent.x, opponent.y - direction * 100);
+      game.endPull(5);
+      expect(opponent.speed, 0);
+
+      own.vx = 0;
+      own.vy = 0;
+      opponent.vx = 10;
+      game.update(1 / 60);
+      expect(game.currentTurn, first);
+      expect(game.waitingForPucks, isTrue);
+      opponent.vx = 0;
+      opponent.vy = 0;
+      game.update(1 / 60);
+      expect(game.currentTurn, isNot(first));
+      expect(game.waitingForPucks, isFalse);
+
+      game.beginPull(6, opponent.x, opponent.y);
+      game.movePull(6, opponent.x, opponent.y - direction * 100);
+      game.endPull(6);
+      expect(opponent.speed, greaterThan(0));
+      expect(game.waitingForPucks, isTrue);
+    }
+  });
+
+  test('turn-based play cannot start two pulls at once', () {
+    final game = SlingBoardGame(
+      mode: SlingPlayMode.turnBased,
+      startingSide: Team.coral,
+      onChanged: () {},
+    );
+    final pucks = game.state.pucks
+        .where((puck) => slingSideAt(puck.y) == Team.coral)
+        .toList();
+    game.beginPull(1, pucks[0].x, pucks[0].y);
+    game.beginPull(2, pucks[1].x, pucks[1].y);
+    game.movePull(1, pucks[0].x, pucks[0].y + 100);
+    game.endPull(1);
+    game.movePull(2, pucks[1].x, pucks[1].y + 100);
+    game.endPull(2);
+    expect(pucks[0].speed, greaterThan(0));
+    expect(pucks[1].speed, 0);
+  });
+
+  test('a turn passes after a real shot, whether it hits a puck or misses', () {
+    for (final hit in [false, true]) {
+      final game = SlingBoardGame(
+        mode: SlingPlayMode.turnBased,
+        startingSide: Team.coral,
+        onChanged: () {},
+      );
+      final pucks = game.state.pucks
+          .where((puck) => slingSideAt(puck.y) == Team.coral)
+          .toList();
+      final shooter = pucks[2];
+      final target = pucks[0]
+        ..x = hit ? shooter.x : 270
+        ..y = 400;
+      game.beginPull(1, shooter.x, shooter.y);
+      game.movePull(1, shooter.x, shooter.y + 100);
+      game.endPull(1);
+      var targetMoved = false;
+      for (var frame = 0; frame < 1500 && game.waitingForPucks; frame++) {
+        game.update(1 / 60);
+        targetMoved = targetMoved || target.speed > 0;
+      }
+      expect(targetMoved, hit);
+      expect(game.winner, isNull);
+      expect(game.waitingForPucks, isFalse);
+      expect(game.currentTurn, Team.teal);
+    }
   });
 
   test('shot direction depends on release position, not where the band was entered', () {
