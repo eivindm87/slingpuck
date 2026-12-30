@@ -74,6 +74,42 @@ void main() {
     expect(expired![0], equals(expired[1]));
   });
 
+  testWidgets('the band stays straight until the puck pulls it back', (
+    tester,
+  ) async {
+    final state = MatchState(
+      pucks: [
+        PuckState(
+          id: 'a',
+          team: Team.coral,
+          seat: 0,
+          x: 180,
+          y: 400,
+          radius: 16,
+        ),
+      ],
+    );
+    final game = SlingBoardGame(initialState: state, onChanged: () {});
+    game.onGameResize(Vector2(fieldWidth, fieldHeight));
+    final baseline = await tester.runAsync(() => _boardPixels(game));
+    game.beginPull(1, 180, 400);
+    game.movePull(1, 180, 430);
+    final beforeContact = await tester.runAsync(() => _boardPixels(game));
+
+    List<int> pixel(List<int> image, int x, int y) {
+      final start = (y * fieldWidth.toInt() + x) * 4;
+      return image.sublist(start, start + 4);
+    }
+
+    expect(pixel(beforeContact!, 180, 548), pixel(baseline!, 180, 548));
+    expect(pixel(beforeContact, 180, 430), isNot(pixel(baseline, 180, 430)));
+
+    game.movePull(1, 180, 570);
+    final stretched = await tester.runAsync(() => _boardPixels(game));
+    expect(pixel(stretched!, 180, 548), isNot(pixel(baseline, 180, 548)));
+    expect(pixel(stretched, 104, 567), isNot(pixel(baseline, 104, 567)));
+  });
+
   testWidgets('a guest sees splashes inferred from a collision snapshot', (
     tester,
   ) async {
@@ -118,7 +154,7 @@ void main() {
       rect.left + puck.x / fieldWidth * rect.width,
       rect.top + puck.y / fieldHeight * rect.height,
     );
-    await tester.dragFrom(start, Offset(0, rect.height * 40 / fieldHeight));
+    await tester.dragFrom(start, Offset(0, rect.height * 100 / fieldHeight));
     expect(puck.vy, lessThan(0));
 
     await tester.tap(find.byTooltip('Restart'));

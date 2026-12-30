@@ -139,7 +139,7 @@ class _DemoScreenState extends State<DemoScreen> {
               ),
               const SizedBox(height: 6),
               const Text(
-                'PULL TOWARD YOUR END, THEN RELEASE · CLEAR YOUR SIDE TO WIN',
+                'PULL THE PUCK INTO YOUR BAND AND RELEASE · CLEAR YOUR SIDE TO WIN',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Color(0xffa6bbba), fontSize: 11),
               ),

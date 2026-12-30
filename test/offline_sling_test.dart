@@ -93,21 +93,39 @@ void main() {
   test('pulls launch toward the gate and cancellation never launches', () {
     final game = SlingBoardGame(onChanged: () {});
     final bottom = game.state.pucks.firstWhere((puck) => puck.y > slingCenter);
+    final startY = bottom.y;
     game.beginPull(1, bottom.x, bottom.y);
     game.movePull(1, bottom.x, bottom.y - 50);
     game.endPull(1);
     expect(bottom.speed, 0);
+    expect(bottom.y, startY - 50);
+    bottom.y = startY;
 
     game.beginPull(2, bottom.x, bottom.y);
-    game.movePull(2, bottom.x, bottom.y + 50);
+    game.movePull(2, bottom.x, bottom.y + 100);
     game.endPull(2, cancel: true);
     expect(bottom.speed, 0);
 
     game.beginPull(3, bottom.x, bottom.y);
-    game.movePull(3, bottom.x, bottom.y + 50);
+    game.movePull(3, bottom.x, bottom.y + 100);
     game.endPull(3);
     expect(bottom.vy, lessThan(0));
+    expect(bottom.y, startY + 100);
   });
+
+  test(
+    'a puck released before reaching the band stays where it was placed',
+    () {
+      final game = SlingBoardGame(onChanged: () {});
+      final puck = game.state.pucks.firstWhere((puck) => puck.y > slingCenter);
+      final startY = puck.y;
+      game.beginPull(1, puck.x, puck.y);
+      game.movePull(1, puck.x, puck.y + 30);
+      game.endPull(1);
+      expect(puck.y, startY + 30);
+      expect(puck.speed, 0);
+    },
+  );
 
   test('both sides can pull at the same time', () {
     final game = SlingBoardGame(onChanged: () {});
@@ -115,12 +133,46 @@ void main() {
     final bottom = game.state.pucks.firstWhere((puck) => puck.y > slingCenter);
     game.beginPull(1, top.x, top.y);
     game.beginPull(2, bottom.x, bottom.y);
-    game.movePull(1, top.x, top.y - 40);
-    game.movePull(2, bottom.x, bottom.y + 40);
+    game.movePull(1, top.x, top.y - 100);
+    game.movePull(2, bottom.x, bottom.y + 100);
     game.endPull(1);
     game.endPull(2);
     expect(top.vy, greaterThan(0));
     expect(bottom.vy, lessThan(0));
+  });
+
+  test('shot direction depends on release position, not where the band was entered', () {
+    for (final side in Team.values) {
+      PuckState releaseFrom(double startX, double releaseX) {
+        final startY = side == Team.teal ? 145.0 : fieldHeight - 145;
+        final endY = side == Team.teal ? 45.0 : fieldHeight - 45;
+        final puck = PuckState(
+          id: 'test',
+          team: side,
+          seat: 0,
+          x: startX,
+          y: startY,
+          radius: 16,
+        );
+        final game = SlingBoardGame(
+          initialState: MatchState(pucks: [puck]),
+          onChanged: () {},
+        );
+        game.beginPull(1, startX, startY);
+        game.movePull(1, startX, endY);
+        game.movePull(1, releaseX, endY);
+        game.endPull(1);
+        return puck;
+      }
+
+      final fromLeft = releaseFrom(70, fieldWidth / 2);
+      final fromRight = releaseFrom(fieldWidth - 70, fieldWidth / 2);
+      expect(fromLeft.vx, closeTo(0, 0.00001));
+      expect(fromRight.vx, closeTo(0, 0.00001));
+      expect(fromLeft.vy, closeTo(fromRight.vy, 0.00001));
+      expect(releaseFrom(180, 90).vx, greaterThan(0));
+      expect(releaseFrom(180, 270).vx, lessThan(0));
+    }
   });
 
   test('each online player controls their own side from the bottom', () {
@@ -143,14 +195,14 @@ void main() {
       initialState: state.copy(),
       isHost: false,
       localSide: Team.teal,
-      onLaunch: (id, _, dy) {
+      onLaunch: (id, _, _, _, dy) {
         launchedId = id;
         launchedY = dy;
       },
     );
     final puck = guest.state.pucks.firstWhere((p) => p.y < slingCenter);
     guest.beginPull(1, puck.x, puck.y);
-    guest.movePull(1, puck.x, puck.y - 40);
+    guest.movePull(1, puck.x, puck.y - 100);
     final update = state.copy()..version = 1;
     guest.applyNetworkState(update);
     guest.endPull(1);
@@ -168,6 +220,51 @@ void main() {
     expect(game.applyRemoteLaunch(top.id, 0, -40, Team.teal), isTrue);
     expect(top.vy, greaterThan(0));
     expect(bottom.speed, 0);
+  });
+
+  test(
+    'host applies a guest placement and rejects positions off their side',
+    () {
+      final game = SlingBoardGame(onChanged: () {});
+      final top = game.state.pucks.firstWhere((p) => p.y < slingCenter);
+      expect(
+        game.applyRemoteLaunch(top.id, 0, 0, Team.teal, x: top.x, y: 120),
+        isTrue,
+      );
+      expect(top.y, 120);
+      expect(top.speed, 0);
+      expect(
+        game.applyRemoteLaunch(top.id, 0, -20, Team.teal, x: top.x, y: 500),
+        isFalse,
+      );
+      expect(top.y, 120);
+    },
+  );
+
+  test('guest release sends its final position and shot to the host', () {
+    final host = SlingBoardGame(onChanged: () {});
+    final guest = SlingBoardGame(
+      onChanged: () {},
+      initialState: host.state.copy(),
+      isHost: false,
+      localSide: Team.teal,
+      onLaunch: (id, x, y, dx, dy) {
+        expect(
+          host.applyRemoteLaunch(id, dx, dy, Team.teal, x: x, y: y),
+          isTrue,
+        );
+      },
+    );
+    final puck = guest.state.pucks.firstWhere((p) => p.y < slingCenter);
+    guest.beginPull(1, puck.x, puck.y);
+    guest.movePull(1, puck.x + 30, puck.y - 100);
+    guest.endPull(1);
+
+    final hostPuck = host.state.pucks.firstWhere((p) => p.id == puck.id);
+    expect(hostPuck.x, puck.x + 30);
+    expect(hostPuck.y, puck.y - 100);
+    expect(hostPuck.vx, greaterThan(0));
+    expect(hostPuck.vy, greaterThan(0));
   });
 
   test('stale network snapshots do not replace newer puck positions', () {

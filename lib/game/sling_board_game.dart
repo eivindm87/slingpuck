@@ -6,6 +6,8 @@ import 'package:sling_puck/game/sling_board_physics.dart';
 import 'package:sling_puck/game/sling_physics.dart';
 import 'package:sling_puck/models/puck_state.dart';
 
+const _bandAnchorInset = 28.0;
+
 class SlingBoardGame extends FlameGame {
   SlingBoardGame({
     required this.onChanged,
@@ -18,7 +20,8 @@ class SlingBoardGame extends FlameGame {
   final VoidCallback onChanged;
   final bool isHost;
   final Team? localSide;
-  final void Function(String puckId, double dx, double dy)? onLaunch;
+  final void Function(String puckId, double x, double y, double dx, double dy)?
+  onLaunch;
   MatchState state;
   final Map<int, _Pull> _pulls = {};
   final Map<String, Point<double>> _displayPositions = {};
@@ -79,7 +82,7 @@ class SlingBoardGame extends FlameGame {
             puck.radius + slingDividerThickness / 2) {
           return;
         }
-        _pulls[pointer] = _Pull(puck, side, x, y);
+        _pulls[pointer] = _Pull(puck, side, x, y, display);
         return;
       }
     }
@@ -88,13 +91,21 @@ class SlingBoardGame extends FlameGame {
   void movePull(int pointer, double x, double y) {
     final pull = _pulls[pointer];
     if (pull == null) return;
-    final dy = y - pull.startY;
-    if ((pull.side == Team.teal && dy >= 0) ||
-        (pull.side == Team.coral && dy <= 0)) {
-      pull.offset = const Point(0, 0);
-    } else {
-      pull.offset = clampPull(x - pull.startX, dy);
-    }
+    final puck = pull.puck;
+    final minY = pull.side == Team.teal
+        ? wallThickness + puck.radius
+        : slingCenter + slingDividerThickness / 2 + puck.radius;
+    final maxY = pull.side == Team.teal
+        ? slingCenter - slingDividerThickness / 2 - puck.radius
+        : fieldHeight - wallThickness - puck.radius;
+    final position = Point(
+      (pull.origin.x + x - pull.startX).clamp(
+        wallThickness + puck.radius,
+        fieldWidth - wallThickness - puck.radius,
+      ),
+      (pull.origin.y + y - pull.startY).clamp(minY, maxY),
+    );
+    pull.position = position;
   }
 
   void endPull(int pointer, {bool cancel = false}) {
@@ -105,11 +116,19 @@ class SlingBoardGame extends FlameGame {
         ? puck.y + puck.radius < slingCenter
         : puck.y - puck.radius > slingCenter;
     if (!puck.active || puck.speed > 12 || !stillOnSide) return;
-    if (pull.offset.x == 0 && pull.offset.y == 0) return;
+    final position = pull.position;
+    if (position == pull.origin) return;
+    final stretch = _bandStretch(pull.side, puck, position);
+    final offset = stretch > 0
+        ? clampPull(
+            _bandHorizontalPull(position.x, stretch),
+            pull.side == Team.teal ? -stretch : stretch,
+          )
+        : const Point(0.0, 0.0);
     if (isHost) {
-      launchPuck(state, puck.id, pull.offset.x, pull.offset.y);
+      _placeAndLaunch(puck, position.x, position.y, offset.x, offset.y);
     } else {
-      onLaunch?.call(puck.id, pull.offset.x, pull.offset.y);
+      onLaunch?.call(puck.id, position.x, position.y, offset.x, offset.y);
     }
   }
 
@@ -156,12 +175,20 @@ class SlingBoardGame extends FlameGame {
       ? Point(puck.x, puck.y)
       : _displayPositions[puck.id] ?? Point(puck.x, puck.y);
 
-  bool applyRemoteLaunch(String puckId, double dx, double dy, Team side) {
+  bool applyRemoteLaunch(
+    String puckId,
+    double dx,
+    double dy,
+    Team side, {
+    double? x,
+    double? y,
+  }) {
     if (!isHost ||
         winner != null ||
         !dx.isFinite ||
         !dy.isFinite ||
-        (side == Team.teal ? dy >= 0 : dy <= 0)) {
+        (side == Team.teal ? dy > 0 : dy < 0) ||
+        (x == null) != (y == null)) {
       return false;
     }
     final puck = state.pucks.where((item) => item.id == puckId).firstOrNull;
@@ -170,8 +197,69 @@ class SlingBoardGame extends FlameGame {
         ? puck.y + puck.radius < slingCenter
         : puck.y - puck.radius > slingCenter;
     if (!onSide) return false;
-    launchPuck(state, puck.id, dx, dy);
+    if (x == null || y == null) {
+      if (dy == 0) return false;
+      launchPuck(state, puck.id, dx, dy);
+      return true;
+    }
+    final minY = side == Team.teal
+        ? wallThickness + puck.radius
+        : slingCenter + slingDividerThickness / 2 + puck.radius;
+    final maxY = side == Team.teal
+        ? slingCenter - slingDividerThickness / 2 - puck.radius
+        : fieldHeight - wallThickness - puck.radius;
+    if (!x.isFinite ||
+        !y.isFinite ||
+        x < wallThickness + puck.radius ||
+        x > fieldWidth - wallThickness - puck.radius ||
+        y < minY ||
+        y > maxY ||
+        (dy == 0 && dx != 0)) {
+      return false;
+    }
+    final stretch = _bandStretch(side, puck, Point(x, y));
+    if ((stretch <= 0 && (dx != 0 || dy != 0)) || (stretch > 0 && dy == 0)) {
+      return false;
+    }
+    _placeAndLaunch(puck, x, y, dx, dy);
     return true;
+  }
+
+  void _placeAndLaunch(
+    PuckState puck,
+    double x,
+    double y,
+    double dx,
+    double dy,
+  ) {
+    puck.x = x;
+    puck.y = y;
+    if (dx == 0 && dy == 0) {
+      puck.vx = 0;
+      puck.vy = 0;
+      state.version++;
+    } else {
+      launchPuck(state, puck.id, dx, dy);
+    }
+  }
+
+  double _bandY(Team side) => side == Team.teal ? 72.0 : fieldHeight - 72;
+
+  double _bandStretch(Team side, PuckState puck, Point<double> position) =>
+      side == Team.teal
+      ? _bandY(side) - (position.y - puck.radius)
+      : position.y + puck.radius - _bandY(side);
+
+  double _bandHorizontalPull(double x, double stretch) {
+    // Combine the pull from both band segments at the release position.
+    final left = x - _bandAnchorInset;
+    final right = x - (fieldWidth - _bandAnchorInset);
+    final leftLength = sqrt(left * left + stretch * stretch);
+    final rightLength = sqrt(right * right + stretch * stretch);
+    final horizontal =
+        (left / leftLength + right / rightLength) /
+        (1 / leftLength + 1 / rightLength);
+    return horizontal.clamp(-stretch, stretch);
   }
 
   void _addImpact(double x, double y, double speed) {
@@ -235,32 +323,39 @@ class SlingBoardGame extends FlameGame {
       ..strokeWidth = 4
       ..strokeCap = StrokeCap.round;
     for (final side in Team.values) {
-      final y = side == Team.teal ? 72.0 : fieldHeight - 72;
-      final path = Path()..moveTo(28, y);
+      final y = _bandY(side);
+      final path = Path()..moveTo(_bandAnchorInset, y);
       _Pull? activePull;
       for (final pull in _pulls.values) {
-        if (pull.side == side && pull.offset.y != 0) {
+        if (pull.side == side &&
+            _bandStretch(side, pull.puck, pull.position) > 0) {
           activePull = pull;
           break;
         }
       }
       if (activePull != null) {
-        final position = puckDisplayPosition(activePull.puck);
+        final position = activePull.position;
         path.lineTo(
-          position.x + activePull.offset.x,
-          position.y + activePull.offset.y,
+          position.x,
+          position.y +
+              (side == Team.teal
+                  ? -activePull.puck.radius
+                  : activePull.puck.radius),
         );
       }
-      path.lineTo(fieldWidth - 28, y);
+      path.lineTo(fieldWidth - _bandAnchorInset, y);
       canvas.drawPath(path, band);
-      canvas.drawCircle(Offset(28, y), 5, band);
-      canvas.drawCircle(Offset(fieldWidth - 28, y), 5, band);
+      canvas.drawCircle(Offset(_bandAnchorInset, y), 5, band);
+      canvas.drawCircle(Offset(fieldWidth - _bandAnchorInset, y), 5, band);
     }
   }
 
   void _drawPucks(Canvas canvas) {
     for (final puck in state.pucks.where((puck) => puck.active)) {
-      final position = puckDisplayPosition(puck);
+      final activePull = _pulls.values.where((pull) => pull.puck == puck);
+      final position = activePull.isEmpty
+          ? puckDisplayPosition(puck)
+          : activePull.first.position;
       final center = Offset(position.x, position.y);
       final side = puck.y < slingCenter ? Team.teal : Team.coral;
       canvas.drawCircle(
@@ -324,11 +419,13 @@ class _ImpactSplash {
 }
 
 class _Pull {
-  _Pull(this.puck, this.side, this.startX, this.startY);
+  _Pull(this.puck, this.side, this.startX, this.startY, this.origin)
+    : position = origin;
 
   PuckState puck;
   final Team side;
   final double startX;
   final double startY;
-  Point<double> offset = const Point(0, 0);
+  final Point<double> origin;
+  Point<double> position;
 }

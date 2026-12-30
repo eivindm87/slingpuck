@@ -153,10 +153,12 @@ class _GameScreenState extends State<GameScreen> {
       for (final event in events) {
         final payload = Map<String, dynamic>.from(event['payload'] as Map);
         final puckId = payload['puck_id'];
+        final x = (payload['x'] as num?)?.toDouble();
+        final y = (payload['y'] as num?)?.toDouble();
         final dx = (payload['dx'] as num?)?.toDouble();
         final dy = (payload['dy'] as num?)?.toDouble();
         if (puckId is String && dx != null && dy != null) {
-          _game.applyRemoteLaunch(puckId, dx, dy, Team.teal);
+          _game.applyRemoteLaunch(puckId, dx, dy, Team.teal, x: x, y: y);
         }
         await _service.markEventProcessed((event['id'] as num).toInt());
       }
@@ -167,13 +169,15 @@ class _GameScreenState extends State<GameScreen> {
     }
   }
 
-  void _submitLaunch(String puckId, double dx, double dy) {
+  void _submitLaunch(String puckId, double x, double y, double dx, double dy) {
     unawaited(
       _service
           .submitLaunch(
             roomId: _room.id,
             userId: widget.session.user.id,
             puckId: puckId,
+            x: x,
+            y: y,
             dx: dx,
             dy: dy,
           )
@@ -281,7 +285,7 @@ class _GameScreenState extends State<GameScreen> {
                 count: pucksOnSide(_game.state, myTeam),
               ),
               const Text(
-                'PULL TOWARD YOUR END · CLEAR YOUR SIDE TO WIN',
+                'PULL THE PUCK INTO YOUR BAND AND RELEASE · CLEAR YOUR SIDE TO WIN',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Color(0xffa6bbba), fontSize: 10),
               ),

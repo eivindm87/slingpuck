@@ -22,11 +22,11 @@ flutter run -d chrome
 ```
 
 Choose **TRY OFFLINE DEMO** on the setup screen for a local two-player game.
-Each side starts with five pucks. Pull a puck toward your own end and release
-it to send it through the center gate. The first player to clear every puck
+Each side starts with five pucks. Drag a puck back into your elastic band and
+release it to send it through the center gate. Releasing before the puck reaches
+the band leaves it where you placed it. The first player to clear every puck
 from their side wins. Pucks belong to whichever side they are currently on;
 there are no end goals. On a touchscreen, both players can shoot at once.
-The bands are represented visually; pulls can start from anywhere on your side.
 Puck impacts create short splashes, and the winner is celebrated with
 fireworks. These animations are disabled when the device requests reduced
 motion. The offline game is also available from the sign-in screen and lobby.
